@@ -1,0 +1,1073 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AutoFind — local search over files and screenshots</title>
+  <link rel="icon" href="/icon.png">
+  <link rel="stylesheet" href="/style.css">
+  <!-- The chosen wallpaper has to be on the element before the first paint, or
+       every launch flashes the default photo for a frame. This duplicates the
+       key and the variable names that `loadTheme` in app.js uses; there is no
+       way around it short of a blocking round trip, and a one-frame flash of the
+       wrong background is exactly the kind of thing people notice. -->
+  <script>
+    try {
+      var savedWall = JSON.parse(localStorage.getItem("autofind.wall") || "null");
+      if (savedWall && savedWall.wall) {
+        var wallRoot = document.documentElement.style;
+        wallRoot.setProperty("--wall", savedWall.wall);
+        wallRoot.setProperty("--hue", String(Math.round(savedWall.hue)));
+        wallRoot.setProperty("--sat", (savedWall.sat || 9) + "%");
+        // The position is a free focus point (fx, fy) now; older saves carry a
+        // "top"/"center"/"bottom" string, which is still a valid paint value
+        // until app.js loads and migrates it.
+        if (typeof savedWall.fx === "number" && typeof savedWall.fy === "number") {
+          wallRoot.setProperty("--wall-pos", `${savedWall.fx * 100}% ${savedWall.fy * 100}%`);
+        } else if (savedWall.pos) {
+          wallRoot.setProperty("--wall-pos", savedWall.pos);
+        }
+        if (savedWall.scale) wallRoot.setProperty("--wall-scale", String(savedWall.scale));
+      }
+    } catch (error) { /* storage blocked: the default background is fine */ }
+  </script>
+</head>
+<body>
+<!-- The single photo layer. It lives behind everything (z-index: -2) so the
+     search pill and the cards below float over one continuous picture instead
+     of two crops with a seam. Position, zoom and dim are driven by
+     --wall-pos / --wall-scale / --wall-dim; the aurora tint sits above it. -->
+<div id="wall"></div>
+<div class="aurora" aria-hidden="true"></div>
+
+<!-- Painted before any script runs, so the window never shows a white flash or
+     an empty grid while the vector pack is being faulted in. The greeting is
+     filled in by app.js from the languages this machine can actually read. -->
+<div class="boot" id="boot" role="status" aria-live="polite">
+  <div class="boot-inner">
+    <div class="boot-hello" id="boot-hello">Hello</div>
+    <div class="boot-lang" id="boot-lang">English</div>
+    <div class="boot-track"><span class="boot-bar" id="boot-bar"></span></div>
+    <div class="boot-stage" id="boot-stage" data-i18n="boot.starting"></div>
+    <div class="boot-skip" data-i18n="boot.skip"></div>
+  </div>
+</div>
+
+<!-- The first-run screen. It begins as the same centred greeting the boot
+     screen shows, then the host window grows around its centre and the right
+     column unfolds into setup. The greeting stays: this is a welcome, not a
+     wizard that hides the product until every field is filled in. -->
+<div class="onboard" id="onboard" hidden>
+  <div class="onboard-controls" id="onboard-controls">
+    <button type="button" data-win="hide"
+            data-i18n-title="win.hide" data-i18n-aria="win.hide">
+      <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor"
+           stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+        <path d="M1.5 6h9"></path>
+      </svg>
+    </button>
+    <button type="button" data-win="quit"
+            data-i18n-title="win.quit" data-i18n-aria="win.quit">
+      <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor"
+           stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+        <path d="M2.5 2.5l7 7M9.5 2.5l-7 7"></path>
+      </svg>
+    </button>
+  </div>
+  <section class="onboard-side" aria-labelledby="onboard-title">
+    <div class="onboard-scroll">
+      <div class="onboard-brand">
+        <img class="brand-icon" src="/icon.png" alt="" width="24" height="24">
+        <span>AutoFind</span>
+      </div>
+      <h1 class="onboard-title" id="onboard-title" data-i18n="onboard.title">Welcome to AutoFind</h1>
+      <p class="onboard-lead" data-i18n="onboard.subtitle"></p>
+
+      <section class="ob-block">
+        <div class="ob-block-head">
+          <h2 data-i18n="onboard.language">Interface language</h2>
+        </div>
+        <div class="segmented" id="onboard-lang" role="radiogroup"
+             data-i18n-aria="onboard.language">
+          <button type="button" data-lang="en" role="radio">English</button>
+          <button type="button" data-lang="ru" role="radio">Русский</button>
+          <button type="button" data-lang="zh" role="radio">中文</button>
+        </div>
+        <p class="ob-note" data-i18n="onboard.languageNote"></p>
+      </section>
+
+      <section class="ob-block">
+        <div class="ob-block-head">
+          <h2 data-i18n="onboard.setupAutostart">Start with Windows</h2>
+          <label class="ob-switch">
+            <input type="checkbox" id="ob-autostart">
+            <span class="ob-switch-track" aria-hidden="true">
+              <span class="ob-switch-dot"></span>
+            </span>
+          </label>
+        </div>
+        <p class="ob-note" data-i18n="onboard.autostartNote"></p>
+        <p class="ob-state" id="ob-autostart-state"></p>
+      </section>
+
+      <section class="ob-block">
+        <div class="ob-block-head">
+          <h2 data-i18n="onboard.importTitle">Switch from Kensaku</h2>
+          <span class="ob-pill" id="ob-import-badge" hidden></span>
+        </div>
+        <p class="ob-note" data-i18n="onboard.importNote"></p>
+        <div class="ob-row">
+          <button class="btn primary ob-btn" id="ob-import" type="button"
+                  data-i18n="onboard.importButton">Import</button>
+          <button class="btn ob-btn" id="ob-import-scan" type="button"
+                  data-i18n="onboard.importScan">Look for Kensaku</button>
+        </div>
+        <p class="ob-state" id="ob-import-state"></p>
+      </section>
+
+      <section class="ob-block">
+        <div class="ob-block-head">
+          <h2 data-i18n="onboard.indexTitle">Index your folders</h2>
+        </div>
+        <p class="ob-note" data-i18n="onboard.indexNote"></p>
+        <ul class="ob-roots" id="ob-roots"></ul>
+        <div class="ob-row">
+          <button class="btn primary ob-btn" id="ob-index" type="button"
+                  data-i18n="onboard.indexButton">Start indexing</button>
+        </div>
+        <div class="ob-progress"><span id="ob-bar"></span></div>
+        <p class="ob-state" id="ob-index-state"></p>
+      </section>
+    </div>
+  </section>
+
+  <section class="onboard-stage">
+    <div class="onboard-greeting">
+      <div class="onboard-hello" id="onboard-hello">Hello</div>
+      <div class="onboard-hello-lang" id="onboard-hello-lang">English</div>
+    </div>
+    <div class="onboard-stage-foot">
+      <p class="onboard-tagline" data-i18n="onboard.tagline"></p>
+      <div class="onboard-actions">
+        <button class="btn ob-btn ghost" id="onboard-skip" type="button"
+                data-i18n="onboard.skip">Skip for now</button>
+        <button class="btn primary ob-btn" id="onboard-done" type="button"
+                data-i18n="onboard.start">Start searching</button>
+      </div>
+      <p class="onboard-foot" data-i18n="onboard.footer"></p>
+    </div>
+  </section>
+</div>
+
+<div class="app">
+  <header class="hero">
+    <div class="hero-top">
+      <a class="wordmark" href="/" title="AutoFind">
+        <img class="brand-icon" src="/icon.png" alt="" width="26" height="26">
+        <span>AutoFind</span>
+      </a>
+
+      <div class="find">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="7"></circle>
+          <path d="M20 20l-3.5-3.5"></path>
+        </svg>
+        <input id="q" autocomplete="off" spellcheck="false"
+               data-i18n-placeholder="search.placeholder" data-i18n-aria="search.aria">
+        <!-- Saving a query is the one thing a search box cannot do by itself,
+             and it is the reason a saved search is worth having: the query is
+             already typed, all that is missing is somewhere to put it. -->
+        <button class="save-btn" id="save-btn" type="button"
+                data-i18n-title="saved.save" data-i18n-aria="saved.save">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none"
+               stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+               stroke-linejoin="round" aria-hidden="true">
+            <path d="M7 4.5h10a1.5 1.5 0 0 1 1.5 1.5v14l-6.5-4-6.5 4V6A1.5 1.5 0 0 1 7 4.5z"></path>
+          </svg>
+        </button>
+        <button class="clear" id="clear" type="button" data-i18n-aria="search.clear">×</button>
+        <!-- Recent queries and saved searches, one arrow-press away: the
+             list follows what is typed, ↑↓ pick, Enter runs, Esc closes. -->
+        <div class="suggest" id="suggest" hidden></div>
+      </div>
+
+      <div class="header-actions">
+        <!-- Watcher state and how old the index is, read from /api/watch and
+             /api/health. Hidden until the first poll answers. -->
+        <span class="fresh-badge" id="fresh-badge" hidden></span>
+        <span class="pill" id="status-pill" data-i18n-title="tools.status">
+          <span class="dot" id="status-dot"></span>
+          <span id="status-text" data-i18n="status.checking">checking the index…</span>
+        </span>
+        <button class="icon-btn" id="ontop-btn" type="button" title="Всегда сверху"
+                aria-label="Всегда сверху">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+               stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3v18M8 7l4-4 4 4M5 14l-2 7h18l-2-7"></path>
+          </svg>
+        </button>
+        <button class="icon-btn" id="dups-btn" type="button"
+                data-i18n-title="rail.duplicates" data-i18n-aria="rail.duplicates">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+               stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="8" y="8" width="12" height="12" rx="2"></rect>
+            <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path>
+          </svg>
+        </button>
+        <a class="icon-btn" id="minimal-btn" href="/minimal.html"
+           title="Минимальное меню" aria-label="Минимальное меню">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+               stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+            <rect x="4" y="4" width="6" height="6" rx="1.5"></rect>
+            <rect x="14" y="4" width="6" height="6" rx="1.5"></rect>
+            <rect x="4" y="14" width="6" height="6" rx="1.5"></rect>
+            <rect x="14" y="14" width="6" height="6" rx="1.5"></rect>
+          </svg>
+        </a>
+        <button class="icon-btn" id="settings-gear" type="button"
+                data-i18n-title="settings.title" data-i18n-aria="settings.title">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none"
+               stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+               stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+        </button>
+        <button class="icon-btn" id="panel-btn" type="button"
+                data-i18n-title="settings.appearance" data-i18n-aria="settings.appearance">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none"
+               stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"></path>
+            <circle cx="15" cy="7" r="2"></circle>
+            <circle cx="9" cy="12" r="2"></circle>
+            <circle cx="17" cy="17" r="2"></circle>
+          </svg>
+        </button>
+        <!-- The window has no title bar, so this is the only way out of it.
+             Sits last, in the corner where Windows puts its own close button. -->
+        <div class="win-controls" id="win-controls">
+          <button type="button" data-win="hide"
+                  data-i18n-title="win.hide" data-i18n-aria="win.hide">✕</button>
+        </div>
+      </div>
+    </div>
+
+    <nav class="menu" aria-label="File type">
+      <button class="chip active" data-kind="" data-i18n="kind.all">All</button>
+      <button class="chip" data-kind="docs" data-i18n="kind.docs">Documents</button>
+      <button class="chip" data-kind="code" data-i18n="kind.code">Code</button>
+      <button class="chip" data-kind="pdf" data-i18n="kind.pdf">PDF</button>
+      <button class="chip" data-kind="docx" data-i18n="kind.docx">DOCX</button>
+      <button class="chip" data-kind="image" data-i18n="kind.image">Screenshots</button>
+      <button class="chip" data-kind="email" data-i18n="kind.email">Mail</button>
+      <button class="chip" data-kind="archive" data-i18n="kind.archive">Archives</button>
+    </nav>
+
+    <div class="tools">
+      <label class="field folder-field">
+        <span data-i18n="tools.folder">folder</span>
+        <input id="folder" data-i18n-placeholder="tools.any" autocomplete="off">
+        <svg class="field-edit" viewBox="0 0 24 24" width="12" height="12" fill="none"
+             stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+             stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 20l4.2-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20z"></path>
+          <path d="M13.5 7.5l3 3"></path>
+        </svg>
+      </label>
+      <div class="field date-field">
+        <span data-i18n="tools.since">since</span>
+        <!-- A native <input type="date"> draws its placeholder and its picker in
+             the OS locale: an English interface on a Russian Windows still said
+             "дд.мм.гггг" and opened a Russian calendar. This is ours instead, so
+             it is rounded, glassy and in the interface language. -->
+        <button class="date-btn" id="since-btn" type="button"
+                data-i18n-title="cal.open" data-i18n-aria="cal.open"
+                aria-haspopup="dialog" aria-expanded="false">
+          <span id="since-label"></span>
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none"
+               stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+               aria-hidden="true">
+            <rect x="3.5" y="5" width="17" height="15.5" rx="3.5"></rect>
+            <path d="M3.5 9.5h17M8.5 3.5v3M15.5 3.5v3"></path>
+          </svg>
+          <svg class="date-caret" viewBox="0 0 24 24" width="9" height="9" fill="none"
+               stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
+               stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 9.5l6 6 6-6"></path>
+          </svg>
+        </button>
+        <div class="calendar" id="calendar" role="dialog"
+             data-i18n-aria="cal.open" hidden>
+          <div class="cal-head">
+            <button class="cal-nav" type="button" data-cal="prev"
+                    data-i18n-aria="cal.prev">‹</button>
+            <div class="cal-title" id="cal-title"></div>
+            <button class="cal-nav" type="button" data-cal="next"
+                    data-i18n-aria="cal.next">›</button>
+          </div>
+          <div class="cal-week" id="cal-week"></div>
+          <div class="cal-grid" id="cal-grid"></div>
+          <div class="cal-foot">
+            <button class="cal-act" type="button" data-cal="clear"
+                    data-i18n="cal.clear">clear</button>
+            <button class="cal-act" type="button" data-cal="today"
+                    data-i18n="cal.today">today</button>
+            <button class="cal-act" type="button" data-cal="docdate" id="doc-date-toggle"
+                    data-i18n="cal.docDateLabel"
+                    data-i18n-title="cal.docDate" data-i18n-aria="cal.docDate">date</button>
+          </div>
+        </div>
+      </div>
+      <div class="field sort-field">
+        <button class="sort-trigger" id="sort-btn" type="button"
+                aria-haspopup="listbox" aria-expanded="false" aria-controls="sort-menu"
+                data-i18n-aria="tools.sort">
+          <span data-i18n="tools.sort">sort</span>
+          <span class="sort-value" id="sort-value">best match</span>
+          <svg class="sort-caret" viewBox="0 0 24 24" width="9" height="9" fill="none"
+               stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
+               stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 9.5l6 6 6-6"></path>
+          </svg>
+        </button>
+        <!-- The menu lives inside the field, so "under the trigger" is its own
+             anchor: as a toolbar sibling it drifted under the whole row. -->
+        <div class="sort-menu" id="sort-menu" role="listbox"
+             data-i18n-aria="tools.sort" hidden>
+          <button type="button" role="option" data-sort="best" data-i18n="sort.best">best match</button>
+          <button type="button" role="option" data-sort="newest" data-i18n="sort.newest">newest</button>
+          <button type="button" role="option" data-sort="oldest" data-i18n="sort.oldest">oldest</button>
+          <button type="button" role="option" data-sort="largest" data-i18n="sort.largest">largest</button>
+          <button type="button" role="option" data-sort="name" data-i18n="sort.name">by name</button>
+        </div>
+      </div>
+      <!-- The filter builder writes real query tokens, so what it builds can be
+           read, edited, and saved like anything typed by hand. -->
+      <button class="tool-btn" id="filters-btn" type="button"
+              data-i18n="filters.open" aria-expanded="false" aria-controls="filter-builder">Filters</button>
+      <button class="tool-btn" id="regex-open" type="button" aria-expanded="false" aria-controls="regex-builder">Regex</button>
+      <div class="regex-builder" id="regex-builder" hidden>
+        <div class="regex-head"><b id="regex-title">Regex builder</b>
+          <button class="row-x" id="regex-close" type="button" aria-label="close">×</button></div>
+        <label class="regex-field"><span id="regex-pattern-label">pattern</span>
+          <input id="regex-pattern" spellcheck="false" placeholder="error\d+"></label>
+        <div class="regex-insert" id="regex-insert">
+          <button type="button" data-insert="\d">\d</button>
+          <button type="button" data-insert="\w">\w</button>
+          <button type="button" data-insert="\.">\.</button>
+          <button type="button" data-insert="()">()</button>
+          <button type="button" data-insert="[]">[]</button>
+          <button type="button" data-insert="^">^</button>
+          <button type="button" data-insert="$">$</button>
+          <button type="button" data-insert="+">+</button>
+          <button type="button" data-insert="*">*</button>
+          <button type="button" data-insert="?">?</button>
+        </div>
+        <label class="regex-field"><span id="regex-sample-label">sample</span>
+          <textarea id="regex-sample" rows="3" spellcheck="false">error 42
+error 7
+warning 3</textarea></label>
+        <div class="regex-flags" id="regex-flags">
+          <label><input type="checkbox" value="i" checked> i</label>
+          <label><input type="checkbox" value="m"> m</label>
+          <label><input type="checkbox" value="s"> s</label>
+        </div>
+        <div class="regex-sample-view" id="regex-sample-view"></div>
+        <div class="regex-live" id="regex-live"></div>
+      </div>
+      <div class="filter-builder" id="filter-builder" hidden>
+        <div class="filter-grid">
+          <label class="filter-field">
+            <span data-i18n="filters.type">type</span>
+            <span class="filter-picker" data-picker="f-type">
+              <select id="f-type" hidden>
+                <option value="" data-i18n="filters.any">any</option>
+                <option value="docs" data-i18n="kind.docs">Documents</option>
+                <option value="code" data-i18n="kind.code">Code</option>
+                <option value="pdf" data-i18n="kind.pdf">PDF</option>
+                <option value="image" data-i18n="kind.image">Screenshots</option>
+                <option value="email" data-i18n="kind.email">Mail</option>
+                <option value="archive" data-i18n="kind.archive">Archives</option>
+              </select>
+              <button class="filter-picker-btn" type="button" aria-haspopup="listbox"
+                      aria-expanded="false" aria-controls="f-type-menu"
+                      data-i18n-aria="filters.type">
+                <span class="filter-picker-value" data-i18n="filters.any">any</span>
+                <svg class="filter-picker-caret" viewBox="0 0 24 24" width="9" height="9" fill="none"
+                     stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
+                     stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 9.5l6 6 6-6"></path>
+                </svg>
+              </button>
+              <span class="filter-menu" id="f-type-menu" role="listbox"
+                    data-i18n-aria="filters.type" hidden></span>
+            </span>
+          </label>
+          <label class="filter-field">
+            <span data-i18n="filters.folder">folder</span>
+            <input id="f-folder" autocomplete="off" spellcheck="false"
+                   data-i18n-placeholder="filters.folderAny">
+          </label>
+          <label class="filter-field">
+            <span data-i18n="filters.sizeMin">min size</span>
+            <span class="filter-size">
+              <input id="f-size-min" type="number" min="0" step="1" inputmode="numeric">
+              <span class="unit-picker">
+                <input type="hidden" id="f-size-min-unit" value="mb">
+                <button class="unit-trigger" type="button" aria-haspopup="listbox"
+                        aria-expanded="false" aria-controls="f-size-min-unit-menu"
+                        data-i18n-aria="filters.sizeUnit">
+                  <span class="unit-value" data-i18n="unit.mb">MB</span>
+                  <svg class="unit-caret" viewBox="0 0 24 24" width="9" height="9" fill="none"
+                       stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
+                       stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6 9.5l6 6 6-6"></path>
+                  </svg>
+                </button>
+                <span class="unit-menu" id="f-size-min-unit-menu" role="listbox"
+                      data-i18n-aria="filters.sizeUnit" hidden>
+                  <button type="button" role="option" data-unit="b" data-i18n="unit.b">B</button>
+                  <button type="button" role="option" data-unit="kb" data-i18n="unit.kb">KB</button>
+                  <button type="button" role="option" data-unit="mb" data-i18n="unit.mb" aria-selected="true">MB</button>
+                  <button type="button" role="option" data-unit="gb" data-i18n="unit.gb">GB</button>
+                </span>
+              </span>
+            </span>
+          </label>
+          <label class="filter-field">
+            <span data-i18n="filters.sizeMax">max size</span>
+            <span class="filter-size">
+              <input id="f-size-max" type="number" min="0" step="1" inputmode="numeric">
+              <span class="unit-picker">
+                <input type="hidden" id="f-size-max-unit" value="mb">
+                <button class="unit-trigger" type="button" aria-haspopup="listbox"
+                        aria-expanded="false" aria-controls="f-size-max-unit-menu"
+                        data-i18n-aria="filters.sizeUnit">
+                  <span class="unit-value" data-i18n="unit.mb">MB</span>
+                  <svg class="unit-caret" viewBox="0 0 24 24" width="9" height="9" fill="none"
+                       stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
+                       stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6 9.5l6 6 6-6"></path>
+                  </svg>
+                </button>
+                <span class="unit-menu" id="f-size-max-unit-menu" role="listbox"
+                      data-i18n-aria="filters.sizeUnit" hidden>
+                  <button type="button" role="option" data-unit="b" data-i18n="unit.b">B</button>
+                  <button type="button" role="option" data-unit="kb" data-i18n="unit.kb">KB</button>
+                  <button type="button" role="option" data-unit="mb" data-i18n="unit.mb" aria-selected="true">MB</button>
+                  <button type="button" role="option" data-unit="gb" data-i18n="unit.gb">GB</button>
+                </span>
+              </span>
+            </span>
+          </label>
+          <label class="filter-field">
+            <span data-i18n="filters.period">modified</span>
+            <span class="filter-picker" data-picker="f-period">
+              <select id="f-period" hidden>
+                <option value="" data-i18n="filters.anyTime">any time</option>
+                <option value="<1d" data-i18n="filters.today">today</option>
+                <option value="<7d" data-i18n="filters.week">past week</option>
+                <option value="<31d" data-i18n="filters.month">past month</option>
+                <option value="<365d" data-i18n="filters.year">past year</option>
+              </select>
+              <button class="filter-picker-btn" type="button" aria-haspopup="listbox"
+                      aria-expanded="false" aria-controls="f-period-menu"
+                      data-i18n-aria="filters.period">
+                <span class="filter-picker-value" data-i18n="filters.anyTime">any time</span>
+                <svg class="filter-picker-caret" viewBox="0 0 24 24" width="9" height="9" fill="none"
+                     stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
+                     stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 9.5l6 6 6-6"></path>
+                </svg>
+              </button>
+              <span class="filter-menu" id="f-period-menu" role="listbox"
+                    data-i18n-aria="filters.period" hidden></span>
+            </span>
+          </label>
+          <label class="filter-field">
+            <span data-i18n="filters.tag">tag</span>
+            <input id="f-tag" list="filter-tag-list" autocomplete="off" spellcheck="false"
+                   data-i18n-placeholder="filters.tagAny">
+            <datalist id="filter-tag-list"></datalist>
+          </label>
+          <label class="filter-field">
+            <span data-i18n="filters.collection">collection</span>
+            <span class="filter-picker" data-picker="f-collection">
+              <select id="f-collection" hidden>
+                <option value="" data-i18n="filters.any">any</option>
+              </select>
+              <button class="filter-picker-btn" type="button" aria-haspopup="listbox"
+                      aria-expanded="false" aria-controls="f-collection-menu"
+                      data-i18n-aria="filters.collection">
+                <span class="filter-picker-value" data-i18n="filters.any">any</span>
+                <svg class="filter-picker-caret" viewBox="0 0 24 24" width="9" height="9" fill="none"
+                     stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
+                     stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 9.5l6 6 6-6"></path>
+                </svg>
+              </button>
+              <span class="filter-menu" id="f-collection-menu" role="listbox"
+                    data-i18n-aria="filters.collection" hidden></span>
+            </span>
+          </label>
+        </div>
+        <div class="filter-actions">
+          <span class="filter-preview" id="filter-preview"></span>
+          <button class="btn mini" id="filter-clear" type="button" data-i18n="filters.clear">Clear</button>
+          <button class="btn primary mini" id="filter-apply" type="button" data-i18n="filters.apply">Apply</button>
+        </div>
+      </div>
+      <span class="menu-anchor">
+        <button class="tool-btn" id="export-btn" type="button"
+                data-i18n="export.open" aria-expanded="false" aria-controls="export-menu">Export</button>
+        <div class="export-menu" id="export-menu" hidden>
+          <button type="button" data-export="csv">CSV</button>
+          <button type="button" data-export="json">JSON</button>
+          <button type="button" data-export="md">MD</button>
+        </div>
+      </span>
+      <div class="meta-line" id="meta"></div>
+    </div>
+  </header>
+
+  <main tabindex="0">
+    <!-- Parsed filters, live tools and removable chips sit above the results. -->
+    <div class="query-bar" id="query-chips" hidden></div>
+    <div id="content"></div>
+  </main>
+</div>
+
+<div class="scrim" id="scrim"></div>
+
+<!-- The settings drawer: one glass column on the right that folds every
+     function away from the search screen. Six tabs, same set the app has
+     always had: index, privacy, encryption, search, keys, appearance. -->
+<aside class="drawer" id="panel" aria-hidden="true">
+  <div class="drawer-head">
+    <h3 id="drawer-title">Index</h3>
+    <button class="drawer-close" id="panel-close" type="button" data-i18n-aria="preview.close">×</button>
+  </div>
+
+  <div class="drawer-tabs" id="drawer-tabs" role="tablist">
+    <button type="button" class="drawer-tab active" data-drawer-tab="index"
+            role="tab" data-i18n="rail.indexShort">Index</button>
+    <button type="button" class="drawer-tab" data-drawer-tab="privacy"
+            role="tab" data-i18n="rail.privacyShort">Privacy</button>
+    <button type="button" class="drawer-tab" data-drawer-tab="encryption"
+            role="tab" data-i18n="rail.encryptionShort">Encryption</button>
+    <button type="button" class="drawer-tab" data-drawer-tab="search"
+            role="tab" data-i18n="rail.searchShort">Search</button>
+    <button type="button" class="drawer-tab" data-drawer-tab="keys"
+            role="tab" data-i18n="rail.keysShort">Keys</button>
+    <button type="button" class="drawer-tab" data-drawer-tab="appearance"
+            role="tab" data-i18n="rail.appearanceShort">Appearance</button>
+  </div>
+
+  <div class="drawer-pane active" data-drawer-pane="index">
+  <div class="panel" id="panel-index">
+    <div class="stat-grid">
+      <div class="stat"><span data-i18n="panel.files">files</span><b id="s-files">—</b></div>
+      <div class="stat"><span data-i18n="panel.chunks">chunks</span><b id="s-chunks">—</b></div>
+      <div class="stat"><span data-i18n="panel.screenshots">screenshots</span><b id="s-images">—</b></div>
+      <div class="stat"><span data-i18n="panel.withOcr">with OCR</span><b id="s-ocr">—</b></div>
+      <div class="stat"><span data-i18n="panel.size">size</span><b id="s-size">—</b></div>
+      <div class="stat"><span data-i18n="panel.definitions">definitions</span><b id="s-symbols">—</b></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3 data-i18n="panel.indexing">Index folders</h3>
+    <textarea class="paths" id="roots" rows="3" spellcheck="false"
+              data-i18n-placeholder="panel.rootsPlaceholder"></textarea>
+    <label class="stat-row" style="cursor:pointer">
+      <span data-i18n="panel.prune">remove missing</span>
+      <input type="checkbox" id="prune">
+    </label>
+    <div class="btn-row">
+      <button class="btn primary" id="index-btn" data-i18n="panel.start">Index</button>
+      <button class="btn" id="watch-btn" data-i18n="panel.watch">Watch</button>
+    </div>
+    <div class="progress"><div id="bar"></div></div>
+    <div class="status-line">
+      <span class="progress-label" id="progress-label" data-i18n="panel.ready">ready</span>
+      <span class="progress-label" id="watch-label" data-i18n="panel.watchingOff">watching is off</span>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3 data-i18n="panel.duplicates">Duplicate screenshots</h3>
+    <p class="panel-note" data-i18n="panel.duplicatesNote"></p>
+    <div class="btn-row">
+      <button class="btn" id="dups-open" data-i18n="panel.findDuplicates">Find duplicates</button>
+    </div>
+  </div>
+
+    <div class="panel" id="panel-jobstatus">
+      <h3 data-i18n="panel.jobStatus">Status</h3>
+      <div class="status-line" style="margin-bottom:8px">
+        <span class="progress-label" id="job-stage" data-i18n="panel.jobIdle">idle</span>
+      </div>
+      <div class="stat-grid">
+        <div class="stat"><span data-i18n="panel.docTexts">doc texts</span><b id="s-texts">—</b></div>
+        <div class="stat"><span data-i18n="panel.docSealed">sealed</span><b id="s-sealed">—</b></div>
+        <div class="stat"><span data-i18n="panel.definitions">definitions</span><b id="s-symbols2">—</b></div>
+      </div>
+      <div class="progress"><div id="job-bar"></div></div>
+    </div>
+  </div>
+
+  <div class="drawer-pane" data-drawer-pane="privacy">
+  <div class="panel" id="panel-privacy">
+    <h3 data-i18n="panel.privacy">Privacy</h3>
+    <label class="stat-row privacy-master">
+      <span><span data-i18n="panel.privacyFilter">Privacy filter</span> <b id="p-enabled">—</b></span>
+      <input type="checkbox" id="privacy-enabled">
+    </label>
+    <button class="privacy-toggle" id="privacy-toggle" type="button"
+            aria-expanded="false" aria-controls="privacy-filters">
+      <span id="privacy-summary">—</span>
+      <svg class="chev" viewBox="0 0 24 24" width="14" height="14" fill="none"
+           stroke="currentColor" stroke-width="2" stroke-linecap="round"
+           stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+    </button>
+    <div class="privacy-filters" id="privacy-filters" aria-hidden="true">
+      <div class="privacy-filters-inner" id="privacy-filters-list"></div>
+    </div>
+    <div class="stat-row privacy-count">
+      <span><span data-i18n="panel.private">private</span> <b id="p-count">—</b></span>
+      <button class="btn mini" id="purge-btn" data-i18n="panel.purge">remove</button>
+    </div>
+    <p class="panel-note" data-i18n="panel.privacyNote"></p>
+  </div>
+  </div>
+
+  <div class="drawer-pane" data-drawer-pane="encryption">
+  <div class="panel" id="panel-encryption">
+    <h3 data-i18n="panel.encryption">Encryption</h3>
+    <p class="panel-note" data-i18n="panel.encryptionNote"></p>
+    <div class="stat-row">
+      <span><span data-i18n="panel.sealState">Index sealed</span> <b id="seal-state">—</b></span>
+      <button class="btn" id="seal-btn" type="button">—</button>
+    </div>
+    <div class="dups-progress" id="seal-progress" hidden>
+      <div class="dups-progress-bar"><span id="seal-progress-fill"></span></div>
+      <span class="dups-progress-label" id="seal-progress-label"></span>
+    </div>
+    <p class="panel-note" id="seal-warn" hidden data-i18n="panel.sealWarn"></p>
+  </div>
+  </div>
+
+  <div class="drawer-pane" data-drawer-pane="search">
+  <div class="panel" id="panel-search">
+    <h3 data-i18n="panel.searchTitle">Search</h3>
+      <div class="moved-pane">
+      <section class="settings-section">
+        <h4 data-i18n="alias.title">Dictionary</h4>
+        <p class="settings-note" data-i18n="alias.note"></p>
+        <div class="alias-list" id="alias-list"></div>
+        <div class="alias-add">
+          <input id="alias-word" data-i18n-placeholder="alias.word" autocomplete="off" spellcheck="false">
+          <span class="alias-arrow">→</span>
+          <input id="alias-means" data-i18n-placeholder="alias.means" autocomplete="off" spellcheck="false">
+          <button class="btn mini" id="alias-add" type="button" data-i18n="alias.add">Add</button>
+        </div>
+      </section>
+      <section class="settings-section">
+        <div class="types-head">
+          <h4 data-i18n="types.title">File types</h4>
+          <button class="btn mini" id="types-add" type="button"
+                  data-i18n="types.add">+ type</button>
+        </div>
+        <p class="settings-note" data-i18n="types.note"></p>
+        <div class="types-list" id="types-list"></div>
+        <p class="settings-note types-example" data-i18n="types.example"></p>
+      </section>
+      <section class="settings-section" id="history-section">
+        <div class="types-head"><h4 id="history-title">Query history</h4>
+          <button class="btn mini" id="history-clear" type="button">Clear</button></div>
+        <div class="history-list" id="history-list"></div>
+      </section>
+      <section class="settings-section" id="smart-section">
+        <h4 id="smart-title">Smart collections</h4>
+        <p class="settings-note">Saved searches, ready to run again.</p>
+        <div class="smart-list" id="smart-list"></div>
+      </section>
+      <section class="settings-section" id="dnd-section">
+        <h4 id="collections-title">Collections — drop files here</h4>
+        <div class="collection-targets" id="collection-targets"></div>
+      </section>
+      </div>
+  </div>
+  </div>
+
+  <div class="drawer-pane" data-drawer-pane="keys">
+  <div class="panel" id="panel-keys">
+    <h3 data-i18n="hotkeys.title">Keyboard shortcuts</h3>
+      <div class="moved-pane">
+        <section class="settings-section">
+          <h4 data-i18n="hotkeys.title">Keyboard shortcuts</h4>
+          <p class="settings-note" data-i18n="hotkeys.note"></p>
+          <div class="hotkeys-list" id="hotkeys-list"></div>
+          <div class="hotkeys-foot">
+            <button class="btn mini" id="hotkeys-reset" type="button"
+                    data-i18n="hotkeys.reset">Reset to defaults</button>
+            <span class="hotkeys-status" id="hotkeys-status"></span>
+          </div>
+        </section>
+      </div>
+  </div>
+  </div>
+
+  <div class="drawer-pane" data-drawer-pane="appearance">
+  <div class="panel" id="panel-appearance">
+    <h3 data-i18n="settings.appearance">Appearance</h3>
+    <div class="moved-pane">
+      <section class="settings-section">
+        <div class="wall-row" id="wall-row" role="radiogroup" data-i18n-aria="settings.background">
+          <!-- The tiles are painted from the same table the theme comes from, so
+               a preview cannot drift away from what clicking it does. -->
+          <button class="wall-tile" type="button" data-wall="forest" role="radio"
+                  data-i18n-title="wall.forest" aria-checked="false"></button>
+          <button class="wall-tile" type="button" data-wall="dusk" role="radio"
+                  data-i18n-title="wall.dusk" aria-checked="false"></button>
+          <button class="wall-tile" type="button" data-wall="slate" role="radio"
+                  data-i18n-title="wall.slate" aria-checked="false"></button>
+          <button class="wall-tile" type="button" data-wall="sand" role="radio"
+                  data-i18n-title="wall.sand" aria-checked="false"></button>
+          <button class="wall-tile" type="button" data-wall="ocean" role="radio"
+                  data-i18n-title="wall.ocean" aria-checked="false"></button>
+          <button class="wall-tile wall-pick" type="button" id="wall-pick"
+                  data-i18n-title="settings.chooseImage" data-i18n-aria="settings.chooseImage">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none"
+                 stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                 aria-hidden="true">
+              <path d="M12 5v14M5 12h14"></path>
+            </svg>
+          </button>
+          <input type="file" id="wall-file" accept="image/*" hidden>
+        </div>
+        <div class="look-row">
+          <span data-i18n="look.dim">wallpaper dim</span>
+          <input type="range" id="look-dim" min="0" max="70" step="5" value="0"
+                 data-i18n-aria="look.dim">
+          <b id="look-dim-val">0%</b>
+        </div>
+        <!-- Framing lives in its own editor, not under the tiles: dragging a
+             picture and a zoom slider need room no settings row can give. -->
+        <button class="wall-edit" id="wall-edit" type="button" hidden
+                data-i18n="settings.wallEdit" data-i18n-aria="settings.wallEdit">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none"
+               stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+               aria-hidden="true">
+            <path d="M4 8h10M18 8h2M4 16h2M10 16h10"></path>
+            <circle cx="16" cy="8" r="2"></circle>
+            <circle cx="8" cy="16" r="2"></circle>
+          </svg>
+          <span data-i18n="settings.wallEdit">Framing…</span>
+        </button>
+        <p class="settings-note" data-i18n="settings.wallNote"></p>
+      </section>
+      <section class="settings-section">
+        <h4 data-i18n="look.tintTitle">Color tint</h4>
+        <label class="stat-row" style="cursor:pointer">
+          <span data-i18n="look.tintAuto">Follow the wallpaper</span>
+          <input type="checkbox" id="tint-auto" checked>
+        </label>
+        <div class="look-row">
+          <span data-i18n="look.hue">hue</span>
+          <input type="range" id="tint-hue" min="0" max="360" step="1" value="205"
+                 data-i18n-aria="look.hue">
+          <b id="tint-hue-val">205°</b>
+        </div>
+        <div class="look-row">
+          <span data-i18n="look.sat">tint strength</span>
+          <input type="range" id="tint-sat" min="0" max="20" step="1" value="9"
+                 data-i18n-aria="look.sat">
+          <b id="tint-sat-val">9%</b>
+        </div>
+        <p class="settings-note" data-i18n="look.tintNote"></p>
+      </section>
+      <section class="settings-section">
+        <h4 data-i18n="look.surfacesTitle">Surfaces</h4>
+        <div class="look-row">
+          <span data-i18n="look.blur">glass blur</span>
+          <input type="range" id="look-blur" min="0" max="24" step="1" value="11"
+                 data-i18n-aria="look.blur">
+          <b id="look-blur-val">11px</b>
+        </div>
+        <div class="look-row">
+          <span data-i18n="look.panelOpacity">panel opacity</span>
+          <input type="range" id="look-panel" min="30" max="98" step="2" value="72"
+                 data-i18n-aria="look.panelOpacity">
+          <b id="look-panel-val">72%</b>
+        </div>
+        <div class="look-row">
+          <span data-i18n="look.cardOpacity">card opacity</span>
+          <input type="range" id="look-card" min="40" max="100" step="2" value="82"
+                 data-i18n-aria="look.cardOpacity">
+          <b id="look-card-val">82%</b>
+        </div>
+        <div class="look-row">
+          <span data-i18n="look.radius">corner radius</span>
+          <input type="range" id="look-radius" min="0" max="24" step="1" value="12"
+                 data-i18n-aria="look.radius">
+          <b id="look-radius-val">12px</b>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button class="btn mini" id="look-reset" type="button"
+                  data-i18n="look.reset">Reset appearance</button>
+        </div>
+      </section>
+    </div>
+  </div>
+  </div>
+
+  <div class="side-foot">
+    <span><kbd>/</kbd> <span data-i18n="hints.focus">focus</span></span>
+    <span><kbd>↑</kbd><kbd>↓</kbd> <span data-i18n="hints.select">select</span></span>
+    <span><kbd>space</kbd> <span data-i18n="hints.preview">preview</span></span>
+    <span><kbd>enter</kbd> <span data-i18n="hints.open">open</span></span>
+    <span class="only-app"><kbd>ctrl</kbd><kbd>alt</kbd><kbd>space</kbd> <span data-i18n="hints.window">window</span></span>
+  </div>
+</aside>
+
+<!-- The duplicates report opens in its own right-side drawer, wide enough
+     for whole paths: every group of pixel-identical screenshots with each
+     file's name and full path. A click reveals the file in Explorer. -->
+<aside class="drawer dups-drawer" id="dups-drawer" aria-hidden="true">
+  <div class="drawer-head">
+    <h3 data-i18n="panel.duplicates">Duplicate screenshots</h3>
+    <div class="drawer-tools">
+      <button class="dup-trash" id="dups-delete" type="button"
+              data-i18n-aria="dups.deleteSelected" aria-label="delete selected">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none"
+             stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+             stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v6M14 11v6"></path>
+        </svg>
+      </button>
+      <button class="drawer-close" id="dups-close" type="button"
+              data-i18n-aria="preview.close" aria-label="close">×</button>
+    </div>
+  </div>
+  <div class="dups-mode" id="dups-mode" role="tablist">
+    <button type="button" class="dup-mode active" data-dup-mode="images"
+            data-i18n="dups.modeImages">Screenshots</button>
+    <button type="button" class="dup-mode" data-dup-mode="docs"
+            data-i18n="dups.modeDocs">Documents</button>
+  </div>
+  <div class="dups-actions">
+    <button class="dup-action" id="dups-smart" type="button"
+            data-i18n="dups.smartSelect">Keep the best</button>
+    <button class="dup-action" id="dups-select-all" type="button"
+            data-i18n="dups.selectAll">Select all</button>
+    <button class="dup-action" id="dups-clear" type="button"
+            data-i18n="dups.clearSelection">Clear selection</button>
+  </div>
+  <p class="panel-note" data-i18n="panel.duplicatesNote"></p>
+  <div class="dups-progress" id="dups-progress" hidden>
+    <div class="dups-progress-bar"><span id="dups-progress-fill"></span></div>
+    <span class="dups-progress-label" id="dups-progress-label"></span>
+  </div>
+  <div class="dups-body" id="dups-body"></div>
+</aside>
+
+<div class="modal" id="confirm" role="dialog" aria-modal="true"
+     aria-label="Подтверждение" data-i18n-aria="dialog.confirm">
+  <div class="modal-card confirm-card">
+    <div class="modal-head">
+      <h3 data-i18n="confirm.deleteTitle">Are you sure?</h3>
+    </div>
+    <p class="confirm-text" id="confirm-text"></p>
+    <div class="confirm-actions">
+      <button class="btn" id="confirm-no" type="button" data-i18n="confirm.cancel">Cancel</button>
+      <button class="btn danger" id="confirm-yes" type="button" data-i18n="confirm.delete">Delete</button>
+    </div>
+  </div>
+</div>
+
+<div class="bulk-bar" id="bulk-bar" hidden>
+  <span class="bulk-count" id="bulk-count"></span>
+  <button class="bulk-act" type="button" id="bulk-pin" data-i18n="bulk.pin">Pin</button>
+  <button class="bulk-act" type="button" id="bulk-tag" data-i18n="bulk.tag">Tag</button>
+  <button class="bulk-act" type="button" id="bulk-collection" data-i18n="bulk.collection">Collection</button>
+  <button class="bulk-act" type="button" id="bulk-copy" data-i18n="bulk.copy">Copy paths</button>
+  <button class="bulk-act" type="button" id="bulk-export" data-i18n="bulk.export">Export</button>
+  <button class="bulk-clear" type="button" id="bulk-clear"
+          data-i18n-aria="bulk.clear" data-i18n-title="bulk.clear">×</button>
+</div>
+
+<div class="popover" id="annotate" hidden>
+  <div class="popover-head">
+    <b id="annotate-title"></b>
+    <button class="popover-x" type="button" id="annotate-close"
+            data-i18n-aria="preview.close">×</button>
+  </div>
+  <div class="popover-body" id="annotate-body"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- Debounced Quick Look on card hover. Filled from /api/preview; it never
+     blocks the pointer and disappears the moment the card is left. -->
+<div class="hover-preview" id="hover-preview" hidden></div>
+
+<div class="modal" id="preview" role="dialog" aria-modal="true"
+     aria-label="Предпросмотр" data-i18n-aria="dialog.preview">
+  <div class="modal-card preview-card">
+    <div class="modal-head">
+      <h3 data-i18n="preview.title">Preview</h3>
+      <button class="close close-icon" id="preview-close" type="button"
+              data-i18n-title="preview.close" data-i18n-aria="preview.close">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none"
+             stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+             aria-hidden="true">
+          <path d="M6 6l12 12M18 6L6 18"></path>
+        </svg>
+      </button>
+    </div>
+    <div id="preview-body"></div>
+  </div>
+</div>
+
+<div class="modal" id="modal" role="dialog" aria-modal="true"
+     aria-label="Похожие изображения" data-i18n-aria="dialog.images">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3 id="modal-title" data-i18n="results.similarImages">Similar images</h3>
+      <button class="close" id="modal-close" data-i18n="preview.close">close</button>
+    </div>
+    <div class="grid" id="modal-grid"></div>
+  </div>
+</div>
+
+<div class="modal" id="settings" role="dialog" aria-modal="true"
+     aria-label="Настройки" data-i18n-aria="dialog.settings">
+  <div class="modal-card settings-card" tabindex="-1">
+    <div class="modal-head">
+      <h3 data-i18n="settings.title">Settings</h3>
+      <button class="close close-icon" id="settings-close" type="button"
+              data-i18n-title="settings.close" data-i18n-aria="settings.close">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none"
+             stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+             aria-hidden="true">
+          <path d="M6 6l12 12M18 6L6 18"></path>
+        </svg>
+      </button>
+    </div>
+    <div class="settings-tabs" id="settings-tabs" role="tablist">
+      <button type="button" class="settings-tab active" data-tab="general"
+              role="tab" data-i18n="settings.tab.general">General</button>
+      <button type="button" class="settings-tab" data-tab="data"
+              role="tab" data-i18n="settings.tab.data">Data</button>
+      <button type="button" class="settings-tab" data-tab="custom"
+              role="tab" data-i18n="settings.tab.custom">Кастомизация</button>
+    </div>
+    <div class="settings-body">
+      <div class="settings-pane active" data-pane="general">
+      <section class="settings-section">
+        <h4 data-i18n="settings.language">Language</h4>
+        <div class="segmented" id="lang-switch" role="radiogroup"
+             data-i18n-aria="settings.language">
+          <button type="button" data-lang="en" role="radio">English</button>
+          <button type="button" data-lang="ru" role="radio">Русский</button>
+          <button type="button" data-lang="zh" role="radio">中文</button>
+        </div>
+        <p class="settings-note" data-i18n="settings.languageNote"></p>
+      </section>
+      </div>
+      <div class="settings-pane" data-pane="custom">
+        <section class="settings-section">
+          <h4 data-i18n="settings.minimal.title">Минималистичное меню</h4>
+          <p class="settings-note" data-i18n="settings.minimal.note"></p>
+          <label class="stat-row privacy-master">
+            <span><span data-i18n="settings.minimal.switch">Использовать минималистичное меню</span></span>
+            <input type="checkbox" id="minimal-mode">
+          </label>
+          <button type="button" class="btn mini settings-replay" id="minimal-open"
+                  data-i18n="settings.minimal.open">Открыть меню</button>
+        </section>
+      </div>
+      <div class="settings-pane" data-pane="data">
+      <section class="settings-section">
+        <h4 data-i18n="settings.about">About</h4>
+        <dl class="about-grid" id="about"></dl>
+        <p class="telemetry-badge" id="telemetry-badge">No telemetry — everything stays on this computer</p>
+        <p class="portable-badge" id="portable-badge" hidden></p>
+        <button class="btn mini settings-replay" id="replay-onboarding" type="button"
+                data-i18n="settings.replayWelcome">Show the welcome screen again</button>
+      </section>
+      <section class="settings-section">
+        <h4 data-i18n="audit.title">Your data</h4>
+        <p class="settings-note" data-i18n="audit.note"></p>
+        <div class="audit-list" id="audit-list"></div>
+        <p class="audit-warn" id="audit-warn"></p>
+      </section>
+      <section class="settings-section" id="audit-breakdown-section">
+        <h4 id="audit-breakdown-title">Disk breakdown</h4>
+        <div class="breakdown-list" id="audit-breakdown"></div>
+      </section>
+      <section class="settings-section" id="exclusions-section">
+        <h4 id="exclusions-title">Search exclusions</h4>
+        <p class="settings-note" id="exclusions-note"></p>
+        <textarea id="exclusions-editor" rows="3" spellcheck="false"
+                  placeholder="one word or phrase per line"></textarea>
+        <div class="btn-row" style="margin-top:8px">
+          <button class="btn mini primary" id="exclusions-save" type="button">Save</button>
+        </div>
+      </section>
+      <section class="settings-section" id="diagnostics-section">
+        <h4 id="diagnostics-title">Diagnostics</h4>
+        <div class="btn-row">
+          <button class="btn mini" id="selftest-btn" type="button">Run self-test</button>
+          <button class="btn mini" id="logs-btn" type="button">View log</button>
+        </div>
+        <pre class="diag-output" id="diag-output" hidden></pre>
+      </section>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- The wallpaper editor: a preview painted with the exact same variables the
+     real layer uses, so what is framed here is what the window will show. -->
+<div class="modal" id="wall-editor" role="dialog" aria-modal="true"
+     aria-label="Редактор обоев" data-i18n-aria="dialog.wall">
+  <div class="modal-card wall-editor-card" tabindex="-1">
+    <div class="modal-head">
+      <h3 data-i18n="settings.wallEditor">Framing</h3>
+      <button class="close" id="wall-editor-close" data-i18n="preview.close">close</button>
+    </div>
+    <div class="wall-stage" id="wall-stage">
+      <div class="wall-canvas" id="wall-canvas"></div>
+    </div>
+    <div class="wall-editor-foot">
+      <input type="range" id="wall-zoom" min="1" max="2.5" step="0.01"
+             data-i18n-aria="settings.zoom">
+      <button class="btn mini" id="wall-editor-reset" type="button"
+              data-i18n="settings.wallReset">reset</button>
+    </div>
+    <p class="settings-note" data-i18n="settings.wallEditorNote"></p>
+  </div>
+</div>
+
+<div id="help-overlay" hidden>
+  <div class="help-card">
+    <h3 data-i18n="help.title"></h3>
+    <dl class="help-rows">
+      <dt>?</dt><dd data-i18n="help.overlay"></dd>
+      <dt>Ctrl+Alt+D</dt><dd data-i18n="help.density"></dd>
+      <dt>Ctrl+Alt+=</dt><dd data-i18n="help.font_up"></dd>
+      <dt>Ctrl+Alt+-</dt><dd data-i18n="help.font_down"></dd>
+      <dt>Ctrl+Shift+C</dt><dd data-i18n="help.copy_path"></dd>
+      <dt>Ctrl+K</dt><dd data-i18n="help.focus"></dd>
+      <dt>Enter</dt><dd data-i18n="help.search"></dd>
+    </dl>
+    <button class="help-close" data-i18n="help.close"></button>
+  </div>
+</div>
+
+<script src="/i18n.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

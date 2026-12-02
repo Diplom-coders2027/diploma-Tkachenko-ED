@@ -1,0 +1,50 @@
+numpy>=1.26
+pillow>=10.0
+
+# Paranoid mode (index-at-rest encryption): AES-256-GCM for the sealed
+# blobs; the wrapping key itself is DPAPI-protected (crypt32, no package).
+# argon2-cffi upgrades the portable passphrase vault from scrypt to Argon2id.
+cryptography>=42
+argon2-cffi>=23
+# Sealed BM25 headers are zstd-compressed. Without the decoder a sealed
+# sidecar cannot be opened and the server rebuilds the whole index in RAM.
+zstandard>=0.22
+
+# OCR fallback engine (Windows OCR is tier 1 and needs no extra weight).
+# rapidocr declares opencv-python; the headless build below is installed
+# after it on purpose — same API, but without the GUI/ffmpeg payload,
+# which is worth ~40 MB in the frozen build. Keep this line LAST.
+rapidocr>=3.0
+opencv-python-headless>=4.9,<5
+
+# PDF text: PyMuPDF is an order of magnitude faster than pypdf and reads more
+# encodings; pypdf stays the fallback and is not installed by default.
+pymupdf>=1.24
+
+# Outlook .msg files (kind "email"): parses the OLE compound container.
+# Optional - without it .msg files are indexed without text.
+extract-msg>=0.48
+
+# onnxruntime: install onnxruntime-directml on Windows for GPU OCR/embedding,
+# or onnxruntime-gpu with a matching CUDA stack. The CPU wheel works everywhere.
+onnxruntime-directml; sys_platform == "win32"
+
+# Windows OCR: bindings to the recogniser that ships with the OS.
+winrt-runtime; sys_platform == "win32"
+winrt-Windows.Foundation; sys_platform == "win32"
+winrt-Windows.Foundation.Collections; sys_platform == "win32"
+winrt-Windows.Globalization; sys_platform == "win32"
+winrt-Windows.Storage; sys_platform == "win32"
+winrt-Windows.Storage.Streams; sys_platform == "win32"
+winrt-Windows.Graphics.Imaging; sys_platform == "win32"
+winrt-Windows.Media.Ocr; sys_platform == "win32"
+
+# Windows shortcut creation (core/shortcut.py imports win32com.client).
+# Without this on a clean install `autofind shortcut` / autostart crash.
+pywin32>=306; sys_platform == "win32"
+
+# Desktop app: native window (WebView2), tray icon, global hotkey.
+# Optional — without them the same UI opens in a browser instead.
+pywebview>=5.0; sys_platform == "win32"
+pystray>=0.19; sys_platform == "win32"
+pynput>=1.7; sys_platform == "win32"

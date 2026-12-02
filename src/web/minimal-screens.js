@@ -1,0 +1,784 @@
+/* Minimal theme — settings and launcher screens, plus live indexing progress.
+   Uses the helpers from minimal.js ($, esc, api, postJSON, setTheme). */
+
+'use strict';
+
+let capturingHotkey = false;
+let progressTimer = 0;
+
+// Progress is sampled often enough to look live without hammering the API,
+// and the finished panel stays long enough to read the final count.
+const JOB_POLL_MS = 400;      // frequent enough to look live, rare enough to stay cheap
+const PROGRESS_HIDE_MS = 3000; // long enough to read the final file count
+
+function anyScreenOpen() {
+  return !$("settings-screen").hidden || !$("launcher-screen").hidden ||
+    !$("setup-screen").hidden;
+}
+
+function hideScreens() {
+  $("settings-screen").hidden = true;
+  $("launcher-screen").hidden = true;
+  $("setup-screen").hidden = true;
+  remember("autofind.minimal.onboarded", "1");
+}
+
+function syncThemeControls() {
+  const light = document.documentElement.dataset.theme === "light";
+  const wanted = light ? "light" : "dark";
+  document.querySelectorAll("[data-theme-choice]").forEach((node) => {
+    node.classList.toggle("selected", node.dataset.themeChoice === wanted);
+  });
+  document.querySelectorAll("[data-theme-set]").forEach((node) => {
+    node.classList.toggle("on", node.dataset.themeSet === wanted);
+  });
+}
+
+function syncMenuStyle() {
+  const detailed = Boolean(custom.detailed);
+  document.querySelectorAll("[data-menu-style]").forEach((node) => {
+    node.classList.toggle("on", (node.dataset.menuStyle === "detailed") === detailed);
+  });
+}
+
+function showScreen(name) {
+  hideScreens();
+  $("settings-screen").hidden = name !== "settings";
+  $("launcher-screen").hidden = name !== "launcher";
+  $("setup-screen").hidden = name !== "setup";
+  // The launcher page and the setup page are both .ln-page; scope the lookup
+  // to their own screen so one never unhides the other's page.
+  $("launcher-screen").querySelector(".ln-page").hidden = name !== "launcher";
+  $("setup-screen").querySelector(".setup-page").hidden = name !== "setup";
+  syncThemeControls();
+  syncMenuStyle();
+  if (name === "settings") syncScreenSettings();
+  if (name === "setup") syncSetup();
+}
+
+document.querySelectorAll("[data-menu-style]").forEach((node) => {
+  node.addEventListener("click", () => {
+    custom.detailed = node.dataset.menuStyle === "detailed";
+    saveCustom();
+    applyCustom();
+    syncMenuStyle();
+    remember("autofind.minimal.menuStyle", custom.detailed ? "detailed" : "minimal");
+  });
+});
+
+/* Keyboard shortcuts of the search view must not fire behind these screens. */
+document.addEventListener("keydown", (event) => {
+  if (capturingHotkey || !anyScreenOpen()) return;
+  if (event.key === "Escape") {
+    event.stopImmediatePropagation();
+    hideScreens();
+    return;
+  }
+  event.stopImmediatePropagation();
+}, true);
+
+/* The gear menu is wired in minimal.js; capture these two actions first. */
+$("menu").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-action]");
+  if (!button) return;
+  if (button.dataset.action === "settings-screen" || button.dataset.action === "launcher-screen") {
+    openMenu(false);
+    showScreen(button.dataset.action === "settings-screen" ? "settings" : "launcher");
+    event.stopImmediatePropagation();
+  }
+}, true);
+
+/* ------------------------------------------------------------- theme / nav */
+
+document.querySelectorAll("[data-theme-choice]").forEach((node) => {
+  node.addEventListener("click", () => {
+    setTheme(node.dataset.themeChoice === "light");
+    syncThemeControls();
+  });
+});
+
+document.querySelectorAll("[data-theme-set]").forEach((node) => {
+  node.addEventListener("click", () => {
+    setTheme(node.dataset.themeSet === "light");
+    syncThemeControls();
+  });
+});
+
+$("launcher-theme").addEventListener("click", () => {
+  setTheme(document.documentElement.dataset.theme !== "light");
+  syncThemeControls();
+});
+
+$("settings-screen-close").addEventListener("click", hideScreens);
+$("launcher-back").addEventListener("click", hideScreens);
+
+function showSetPage(name, label) {
+  let page = document.querySelector(`[data-set-content="${name}"]`);
+  if (!page) {
+    page = document.createElement("div");
+    page.className = "set-page";
+    page.dataset.setName = name;
+    page.innerHTML = `<h1>${esc(label)}</h1>
+      <p class="lead">${esc(t("minimal.placeholderSection"))}</p>`;
+    document.querySelector(".set-main").appendChild(page);
+  }
+  // The launcher page is also a .set-page, but it belongs to the other screen.
+  // Hiding it here makes the launcher look empty after a settings visit.
+  document.querySelectorAll(".set-main .set-page").forEach((node) => { node.hidden = true; });
+  page.hidden = false;
+  document.querySelectorAll(".side-item").forEach((node) => {
+    node.classList.toggle("active", node.dataset.setPage === name);
+  });
+}
+
+document.querySelectorAll(".side-item").forEach((node) => {
+  node.addEventListener("click", () => showSetPage(node.dataset.setPage, node.textContent.trim()));
+});
+
+/* -------------------------------------------------------------- preferences */
+
+function remember(key, value) {
+  try { localStorage.setItem(key, value); } catch (error) { /* session only */ }
+}
+
+function selectOpenMode(mode) {
+  document.querySelectorAll("[data-mode]").forEach((node) => {
+    node.classList.toggle("on", node.dataset.mode === mode);
+  });
+  document.querySelectorAll("[data-open-mode]").forEach((node) => {
+    node.classList.toggle("selected", node.dataset.openMode === mode);
+  });
+  remember("autofind.minimal.openMode", mode);
+}
+
+document.querySelectorAll("[data-mode], [data-open-mode]").forEach((node) => {
+  node.addEventListener("click", () => selectOpenMode(node.dataset.mode || node.dataset.openMode));
+});
+
+// The choice is remembered for both surfaces that share it: restore the
+// stored mode instead of always showing the markup default.
+let openMode = "launcher";
+try { openMode = localStorage.getItem("autofind.minimal.openMode") || "launcher"; } catch (error) { /* default */ }
+selectOpenMode(openMode);
+
+/* The selector writes both keys: the minimal choice keeps "auto" so the
+   launcher can follow the system again, while setLang drives the shared table
+   that translates this page and the classic window. */
+function applyMinimalLanguage() {
+  applyStaticText();
+  document.title = t("minimal.title");
+  refreshMinimalText();
+  syncThemeControls();
+  syncMenuStyle();
+}
+
+function chosenLang() {
+  let choice = "auto";
+  try { choice = localStorage.getItem("autofind.minimal.lang") || "auto"; } catch (error) { /* default */ }
+  return I18N[choice] ? choice : "auto";
+}
+
+const langSelect = $("screen-lang");
+langSelect.value = chosenLang();
+// "auto" keeps the language the page already resolved: detectLang() honours a
+// stored explicit choice (setup chips, classic onboarding) before falling back
+// to the system language, so an explicit pick survives a reload here.
+let activeLang = chosenLang() === "auto" ? currentLang() : chosenLang();
+if (I18N[activeLang] && activeLang !== currentLang()) setLang(activeLang);
+applyMinimalLanguage();
+
+langSelect.addEventListener("change", () => {
+  remember("autofind.minimal.lang", langSelect.value);
+  const code = langSelect.value === "auto" ? currentLang() : langSelect.value;
+  if (I18N[code] && code !== currentLang()) setLang(code);
+  applyMinimalLanguage();
+});
+
+/* The launcher asks for each key in turn: press Alt, then Space. No chord has
+   to be held while a timer runs, and the displayed keys always match the
+   stored combination. */
+function hotkeyLabel(event) {
+  const key = String(event.key || "");
+  if (key === "Control" || key === "Alt" || key === "Shift") return key;
+  if (key === "Meta") return "Win";
+  if (key === " ") return "Space";
+  return key.length === 1 ? key.toUpperCase() : key;
+}
+
+$("hotkey-change").addEventListener("click", (event) => {
+  event.stopImmediatePropagation();
+  capturingHotkey = true;
+  const button = event.currentTarget;
+  const keys = [...document.querySelectorAll(".hotkey-row kbd")];
+  const original = keys.map((node) => node.textContent);
+  const captured = [];
+  keys.forEach((node) => { node.textContent = "…"; });
+  button.textContent = t("minimal.capture.first");
+
+  function finish() {
+    button.textContent = t("minimal.change");
+    capturingHotkey = false;
+    document.removeEventListener("keydown", capture, true);
+  }
+
+  const capture = (keyEvent) => {
+    keyEvent.preventDefault();
+    keyEvent.stopImmediatePropagation();
+    if (keyEvent.key === "Escape") {
+      keys.forEach((node, index) => { node.textContent = original[index]; });
+      finish();
+      return;
+    }
+    const label = hotkeyLabel(keyEvent);
+    if (!label || captured.includes(label)) return;
+    captured.push(label);
+    keys.forEach((node, index) => { node.textContent = captured[index] || "…"; });
+    if (captured.length < keys.length) {
+      button.textContent = t("minimal.capture.second");
+      return;
+    }
+    remember("autofind.minimal.hotkey", captured.join(" + "));
+    finish();
+  };
+  document.addEventListener("keydown", capture, true);
+});
+
+/* ------------------------------------------------------- settings content */
+
+/* The fullscreen screen mirrors the quick settings panel: service toggles read
+   the same APIs and reuse applyWatch/applyPrivacy plus the custom.* state from
+   minimal.js, so both surfaces write the same underlying settings. */
+
+const screenState = { rules: {}, defaultRoots: [] };
+
+function syncToggle(id, checked) {
+  const box = $(id);
+  if (box) box.checked = checked;
+}
+
+function screenNote(message) {
+  const note = $("scr-note");
+  if (!note) return;
+  note.textContent = message;
+  note.hidden = !message;
+}
+
+function renderRoots() {
+  const known = Object.keys(screenState.rules);
+  const paths = [...known, ...screenState.defaultRoots.filter((path) => !known.includes(path))];
+  $("scr-roots").innerHTML = paths.map((path) => {
+    const rule = screenState.rules[path] || {};
+    const extras = [];
+    if (rule.exclusions && rule.exclusions.length) {
+      extras.push(t("minimal.rule.exclusions", { n: rule.exclusions.length }));
+    }
+    if (rule.max_file_mb) extras.push(t("minimal.rule.maxSize", { n: rule.max_file_mb }));
+    return `<label class="set-row">
+      <span class="root-path">${esc(path)}${extras.length ? `<small>${esc(extras.join(" · "))}</small>` : ""}</span>
+      <input type="checkbox" data-root="${esc(path)}"${rule.enabled !== false ? " checked" : ""}>
+    </label>`;
+  }).join("") || `<p class="settings-note">${esc(t("minimal.emptyRoots"))}</p>`;
+}
+
+function renderStats(stats) {
+  if (!stats) { $("scr-stats").innerHTML = ""; return; }
+  const fmt = (value) => Number(value || 0).toLocaleString(dateLocale());
+  const rows = [
+    [t("minimal.stats.files"), fmt(stats.files)], [t("minimal.stats.chunks"), fmt(stats.chunks)],
+    [t("minimal.stats.images"), fmt(stats.images)], [t("minimal.stats.ocrImages"), fmt(stats.ocr_images)],
+    [t("minimal.stats.vectors"), fmt(stats.vectors)], [t("minimal.stats.db"), size(stats.db_bytes)],
+  ];
+  $("scr-stats").innerHTML = rows.map(([label, value]) =>
+    `<div class="stat"><span>${esc(label)}</span><b>${esc(value)}</b></div>`).join("");
+}
+
+async function syncScreenSettings() {
+  const [watch, autostart, privacy] = await Promise.all([
+    api("/api/watch").catch(() => null),
+    api("/api/autostart").catch(() => null),
+    api("/api/privacy").catch(() => null),
+  ]);
+  // Keep the shared prefs from minimal.js current, so applyWatch and
+  // applyPrivacy post what this screen actually shows.
+  prefs.watch = Boolean(watch && watch.running);
+  prefs.idle = !watch || watch.idle_only !== false;
+  if (watch && watch.roots && watch.roots.length) prefs.roots = watch.roots;
+  prefs.privacy = Boolean(privacy && privacy.enabled);
+  syncToggle("scr-watch", prefs.watch);
+  syncToggle("scr-idle", prefs.idle);
+  syncToggle("set-watch", prefs.watch);
+  syncToggle("set-idle", prefs.idle);
+  const startBox = $("scr-autostart");
+  startBox.checked = Boolean(autostart && autostart.enabled);
+  startBox.disabled = !autostart || !autostart.supported;
+  startBox.title = !autostart || !autostart.supported
+    ? t("minimal.note.autostartUnsupported") : "";
+  // The setup screen asks the same question on first run.
+  const setupStart = $("setup-autostart");
+  if (setupStart) {
+    setupStart.checked = Boolean(autostart && autostart.enabled);
+    setupStart.disabled = !autostart || !autostart.supported;
+    setupStart.title = startBox.title;
+  }
+  syncToggle("scr-privacy", prefs.privacy);
+  syncToggle("set-privacy", prefs.privacy);
+  $("scr-cats").innerHTML = ((privacy && privacy.categories) || []).map((item) =>
+    `<label><input type="checkbox" data-cat="${esc(item.id)}"${item.enabled ? " checked" : ""}> ${esc(item.id)}</label>`
+  ).join("") || `<span class="empty">${esc(t("minimal.categoryEmpty"))}</span>`;
+  syncToggle("scr-minimal-menu", true);
+  syncToggle("scr-compact", custom.compact);
+  syncToggle("scr-ext", custom.showExt);
+  syncToggle("scr-detailed", custom.detailed);
+  syncToggle("set-compact", custom.compact);
+  syncToggle("set-ext", custom.showExt);
+  syncToggle("set-detailed", custom.detailed);
+  try {
+    const saved = localStorage.getItem("autofind.minimal.hotkey");
+    if (saved) {
+      $("scr-hotkey").innerHTML = saved.split(" + ")
+        .map((part) => `<kbd>${esc(part)}</kbd>`).join("");
+    }
+  } catch (error) { /* the default combination stays */ }
+  try {
+    const [rules, status, stats] = await Promise.all([
+      api("/api/rules"), api("/api/status"), api("/api/stats"),
+    ]);
+    screenState.rules = (rules && rules.roots) || {};
+    screenState.defaultRoots = (status && status.default_roots) || [];
+    renderRoots();
+    $("scr-version").textContent = (status && status.version) || "—";
+    renderStats(stats);
+    screenNote("");
+  } catch (error) {
+    screenNote(t("minimal.note.stateUnavailable", { error: error.message }));
+  }
+  try {
+    const data = await api("/api/exclusions");
+    $("scr-exclusions").value = (data.exclusions || []).join("\n");
+  } catch (error) { /* the editor stays empty */ }
+}
+
+async function applyScreenPrivacy() {
+  try {
+    const chosen = [...$("scr-cats").querySelectorAll("input:checked")]
+      .map((box) => box.dataset.cat);
+    await postJSON("/api/privacy/categories", {
+      enabled: prefs.privacy,
+      categories: chosen,
+    });
+  } catch (error) {
+    screenNote(t("minimal.note.error", { error: error.message }));
+  }
+}
+
+/* Roots and exclusions wait for the floating Save buttons; everything else
+   applies immediately, like on the quick panel. */
+async function savePending() {
+  const boxes = [...$("scr-roots").querySelectorAll("input[data-root]")];
+  if (boxes.length) {
+    const roots = {};
+    for (const box of boxes) {
+      const rule = screenState.rules[box.dataset.root] || {};
+      roots[box.dataset.root] = {
+        enabled: box.checked,
+        exclusions: rule.exclusions || [],
+        excluded_dirs: rule.excluded_dirs || [],
+        max_file_mb: rule.max_file_mb || 0,
+      };
+    }
+    await postJSON("/api/rules", { roots });
+  }
+  const patterns = $("scr-exclusions").value.split("\n")
+    .map((line) => line.trim()).filter(Boolean);
+  await postJSON("/api/exclusions", { exclusions: patterns });
+}
+
+$("scr-watch").addEventListener("change", (event) => {
+  prefs.watch = event.target.checked;
+  syncToggle("set-watch", event.target.checked);
+  applyWatch();
+});
+
+$("scr-idle").addEventListener("change", (event) => {
+  prefs.idle = event.target.checked;
+  syncToggle("set-idle", event.target.checked);
+  if (prefs.watch) applyWatch();
+});
+
+$("scr-autostart").addEventListener("change", async (event) => {
+  const wanted = event.target.checked;
+  try {
+    await postJSON("/api/autostart", { enabled: wanted });
+    syncToggle("set-autostart", wanted);
+  } catch (error) {
+    event.target.checked = !wanted;
+    screenNote(t("minimal.note.error", { error: error.message }));
+  }
+});
+
+$("setup-autostart").addEventListener("change", async (event) => {
+  const wanted = event.target.checked;
+  try {
+    await postJSON("/api/autostart", { enabled: wanted });
+    syncToggle("scr-autostart", wanted);
+    syncToggle("set-autostart", wanted);
+  } catch (error) {
+    event.target.checked = !wanted;
+    setupNote(t("minimal.note.error", { error: error.message }));
+  }
+});
+
+$("scr-privacy").addEventListener("change", (event) => {
+  prefs.privacy = event.target.checked;
+  syncToggle("set-privacy", event.target.checked);
+  applyScreenPrivacy();
+});
+
+$("scr-cats").addEventListener("change", applyScreenPrivacy);
+
+$("scr-minimal-menu").addEventListener("change", (event) => {
+  if (!event.target.checked) location.href = "/";
+});
+
+$("scr-compact").addEventListener("change", (event) => {
+  custom.compact = event.target.checked;
+  syncToggle("set-compact", event.target.checked);
+  applyCustom();
+  saveCustom();
+});
+
+$("scr-ext").addEventListener("change", (event) => {
+  custom.showExt = event.target.checked;
+  syncToggle("set-ext", event.target.checked);
+  applyCustom();
+  saveCustom();
+});
+
+$("scr-detailed").addEventListener("change", (event) => {
+  custom.detailed = event.target.checked;
+  syncToggle("set-detailed", event.target.checked);
+  applyCustom();
+  saveCustom();
+  syncMenuStyle();
+});
+
+$("scr-purge").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  if (!button.classList.contains("confirm")) {
+    button.textContent = t("minimal.purge.confirm");
+    button.classList.add("confirm");
+    setTimeout(() => {
+      button.textContent = t("minimal.purge");
+      button.classList.remove("confirm");
+    }, PURGE_CONFIRM_MS);
+    return;
+  }
+  button.disabled = true;
+  try {
+    await postJSON("/api/privacy/purge", {});
+    button.textContent = t("minimal.purge.done");
+    load();
+  } catch (error) {
+    screenNote(t("minimal.note.error", { error: error.message }));
+  } finally {
+    button.disabled = false;
+    button.classList.remove("confirm");
+    setTimeout(() => { button.textContent = t("minimal.purge"); }, PURGE_RESET_MS);
+  }
+});
+
+$("scr-selftest").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  const out = $("scr-selftest-out");
+  try {
+    const report = await api("/api/self-test");
+    out.hidden = false;
+    out.textContent = report.ok
+      ? t("minimal.selftest.ok", {
+          files: report.files, chunks: report.chunks,
+          texts: report.texts, images: report.images,
+        }) + (report.issues && report.issues.length
+          ? t("minimal.selftest.issues", { issues: report.issues.join("; ") }) : "")
+      : t("minimal.selftest.problems", {
+          issues: (report.issues || []).join("; ") || t("minimal.selftest.unknown"),
+        });
+  } catch (error) {
+    out.hidden = false;
+    out.textContent = t("minimal.note.error", { error: error.message });
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$("scr-replay").addEventListener("click", async () => {
+  try { await postJSON("/api/onboarding/reset", {}); } catch (error) { /* show it anyway */ }
+  // The minimal theme has its own first-run screen. showScreen() marks the
+  // flag as seen on its way in, so the reset must happen after it - then a
+  // reload keeps walking through the setup until it is finished or skipped.
+  showScreen("setup");
+  try { localStorage.removeItem("autofind.minimal.onboarded"); } catch (error) { /* keep going */ }
+  onboarded = false;
+});
+
+/* ---------------------------------------------------------------- indexing */
+
+function fmtEta(seconds) {
+  if (!Number.isFinite(seconds) || seconds <= 1) return t("minimal.eta.now");
+  if (seconds < SECONDS_PER_MINUTE) return t("minimal.eta.seconds", { n: Math.ceil(seconds) });
+  if (seconds < SECONDS_PER_HOUR) return t("minimal.eta.minutes", { n: Math.ceil(seconds / SECONDS_PER_MINUTE) });
+  return t("minimal.eta.hours", { n: (seconds / SECONDS_PER_HOUR).toFixed(1) });
+}
+
+/* Server status tokens stay stable; only their labels follow the language. */
+const STATUS_KEYS = {
+  scan: "minimal.status.scan",
+  unchanged: "minimal.status.unchanged",
+  duplicate: "minimal.status.duplicate",
+  "same-content": "minimal.status.duplicate",
+  "seen-image": "minimal.status.duplicate",
+  "name-only": "minimal.status.nameOnly",
+  "no-text": "minimal.status.noText",
+  undecodable: "minimal.status.undecodable",
+  error: "minimal.status.errorRead",
+  finalize: "minimal.status.finalize",
+};
+
+function statusLabel(status) {
+  const key = STATUS_KEYS[status];
+  return key ? t(key) : (status || "");
+}
+
+let hideProgressTimer = 0;
+
+function hideProgressSoon() {
+  clearTimeout(hideProgressTimer);
+  hideProgressTimer = setTimeout(() => { $("idx-progress").hidden = true; }, PROGRESS_HIDE_MS);
+}
+
+function setProgress(position, total, elapsed, status, running) {
+  const done = Number(position) || 0;
+  const all = Number(total) || 0;
+  const label = statusLabel(status);
+  if (!all) {
+    // The filesystem walk runs before any percent can be honest: show found
+    // files instead of a bar racing to 100%.
+    $("idx-percent").textContent = "…";
+    $("idx-bar").style.width = "24%";
+    $("idx-count").textContent = t("minimal.progress.found", { n: done.toLocaleString(dateLocale()) });
+    $("idx-eta").textContent = "~ —";
+    $("idx-status").textContent = label;
+    return;
+  }
+  // 100% means the job is really done; the finalize tail (commit, backfills,
+  // sealed sidecar) holds the bar at 99% instead of claiming completion.
+  const pct = running ? Math.min(99, Math.round((done / all) * 100)) : 100;
+  $("idx-percent").textContent = `${pct}%`;
+  $("idx-count").textContent = t("minimal.progress.count", {
+    done: done.toLocaleString(dateLocale()), all: all.toLocaleString(dateLocale()),
+  });
+  $("idx-bar").style.width = `${pct}%`;
+  const rate = done > 0 ? (Number(elapsed) || 0) / done : 0;
+  $("idx-eta").textContent = fmtEta(all > done ? rate * (all - done) : 0);
+  $("idx-status").textContent = label;
+}
+
+async function startIndex(advance = false) {
+  remember("autofind.minimal.onboarded", "1");
+  clearTimeout(hideProgressTimer);
+  $("idx-progress").hidden = false;
+  setProgress(0, 0, 0, "scan", true);
+  try {
+    const status = await api("/api/status");
+    await postJSON("/api/index", { roots: (status && status.default_roots) || [], prune: false });
+  } catch (error) {
+    $("idx-status").textContent = error.message;
+    return;
+  }
+  clearInterval(progressTimer);
+  progressTimer = setInterval(async () => {
+    try {
+      const job = await api("/api/progress");
+      setProgress(job.position || 0, job.total || 0, job.elapsed || 0, job.status || "", job.running);
+      if (!job.running) {
+        clearInterval(progressTimer);
+        $("idx-bar").style.width = "100%";
+        $("idx-percent").textContent = "100%";
+        if (job.error) {
+          $("idx-status").textContent = t("minimal.progress.error", { error: job.error });
+        } else {
+          $("idx-status").textContent = t("minimal.progress.done");
+          hideProgressSoon();
+          // The first-run flow ends at the launcher: indexing is done, now
+          // choose how the window opens. Started from the setup screen only.
+          if (advance) showScreen("launcher");
+        }
+      }
+    } catch (error) {
+      clearInterval(progressTimer);
+      $("idx-status").textContent = error.message;
+    }
+  }, JOB_POLL_MS);
+}
+
+$("launcher-start").addEventListener("click", () => {
+  $("launcher-start").disabled = true;
+  startIndex().finally(() => { $("launcher-start").disabled = false; });
+});
+
+$("settings-save-reindex").addEventListener("click", async () => {
+  try {
+    await savePending();
+  } catch (error) {
+    screenNote(t("minimal.note.notSaved", { error: error.message }));
+    return;
+  }
+  hideScreens();
+  startIndex();
+});
+
+$("settings-save").addEventListener("click", async () => {
+  try {
+    await savePending();
+  } catch (error) {
+    screenNote(t("minimal.note.notSaved", { error: error.message }));
+    return;
+  }
+  hideScreens();
+});
+
+syncThemeControls();
+syncMenuStyle();
+
+/* ------------------------------------------------------------ first run */
+
+/* The setup screen walks a fresh install through three steps: bring the
+   searches over from Kensaku, pick the folders to index, then the existing
+   launcher asks how the window should open. */
+
+const setupState = { rules: {}, defaultRoots: [] };
+
+function setupNote(message) {
+  $("setup-state").textContent = message;
+}
+
+function renderSetupRoots() {
+  const known = Object.keys(setupState.rules);
+  const paths = [...known, ...setupState.defaultRoots.filter((path) => !known.includes(path))];
+  $("setup-roots").innerHTML = paths.map((path) => {
+    const rule = setupState.rules[path] || {};
+    return `<label class="set-row">
+      <span class="root-path">${esc(path)}</span>
+      <input type="checkbox" data-root="${esc(path)}"${rule.enabled !== false ? " checked" : ""}>
+    </label>`;
+  }).join("") || `<p class="settings-note">${esc(t("setup.rootsEmpty"))}</p>`;
+}
+
+async function syncSetup() {
+  try {
+    const [rules, status] = await Promise.all([api("/api/rules"), api("/api/status")]);
+    setupState.rules = (rules && rules.roots) || {};
+    setupState.defaultRoots = (status && status.default_roots) || [];
+    renderSetupRoots();
+    setupNote("");
+  } catch (error) {
+    setupNote(t("setup.error", { error: error.message }));
+  }
+}
+
+/* The same rule shape the settings screen saves: keep the stored rule and
+   only flip `enabled`, so exclusions and size limits survive the first run. */
+function setupRootsFromBoxes() {
+  const roots = {};
+  for (const box of $("setup-roots").querySelectorAll("input[data-root]")) {
+    const rule = setupState.rules[box.dataset.root] || {};
+    roots[box.dataset.root] = {
+      enabled: box.checked,
+      exclusions: rule.exclusions || [],
+      excluded_dirs: rule.excluded_dirs || [],
+      max_file_mb: rule.max_file_mb || 0,
+    };
+  }
+  return roots;
+}
+
+$("setup-scan").addEventListener("click", async () => {
+  setupNote("…");
+  try {
+    const found = await api("/api/import/kensaku");
+    setupNote(found.found
+      ? t("setup.scanResult", { saved: found.saved, pins: found.pins, aliases: found.aliases })
+      : t("setup.nothingFound"));
+  } catch (error) {
+    setupNote(t("setup.error", { error: error.message }));
+  }
+});
+
+$("setup-import").addEventListener("click", async () => {
+  setupNote("…");
+  try {
+    const report = await postJSON("/api/import/kensaku", {});
+    setupNote(report.found
+      ? t("setup.imported", { pins: report.pins, saved: report.saved, aliases: report.aliases })
+      : t("setup.nothingFound"));
+  } catch (error) {
+    setupNote(t("setup.error", { error: error.message }));
+  }
+});
+
+function addSetupFolder() {
+  const input = $("setup-path");
+  const path = input.value.trim();
+  if (!path) return;
+  const existing = setupState.defaultRoots.includes(path);
+  if (!existing) setupState.defaultRoots.push(path);
+  input.value = "";
+  renderSetupRoots();
+  setupNote(t("setup.rootAdded"));
+}
+
+$("setup-add").addEventListener("click", addSetupFolder);
+// Enter must add the folder while the setup screen holds the keyboard: the
+// global screen keyguard stops everything below document capture, so this
+// listener rides one level above it.
+window.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || event.target !== $("setup-path")) return;
+  event.preventDefault();
+  addSetupFolder();
+}, true);
+
+$("setup-start").addEventListener("click", async () => {
+  try {
+    await postJSON("/api/rules", { roots: setupRootsFromBoxes() });
+  } catch (error) {
+    setupNote(t("setup.error", { error: error.message }));
+    return;
+  }
+  setupNote(t("setup.progress"));
+  startIndex(true);
+});
+
+$("setup-next").addEventListener("click", () => showScreen("launcher"));
+$("setup-skip").addEventListener("click", hideScreens);
+
+// The setup head carries the same language switcher as the classic onboarding:
+// three fixed-label chips so the choice is readable before any translation.
+function syncSetupLang() {
+  document.querySelectorAll("#setup-lang [data-lang]").forEach((chip) => {
+    const active = chip.dataset.lang === currentLang();
+    chip.classList.toggle("on", active);
+    chip.setAttribute("aria-checked", String(active));
+  });
+}
+document.querySelectorAll("#setup-lang [data-lang]").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    if (setLang(chip.dataset.lang)) syncSetupLang();
+  });
+});
+syncSetupLang();
+
+// On the very first launch the setup screen sits on top of the search view:
+// Kensaku import, folder choice and the launch step, then the launcher.
+let onboarded = false;
+try { onboarded = localStorage.getItem("autofind.minimal.onboarded") === "1"; } catch (error) { /* show it */ }
+if (!onboarded) showScreen("setup");
