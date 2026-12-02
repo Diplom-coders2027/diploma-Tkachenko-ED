@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AutoFind — минимальное меню</title>
+  <link rel="icon" href="/icon.png">
+  <link rel="stylesheet" href="/minimal.css">
+  <link rel="stylesheet" href="/minimal-screens.css">
+</head>
+<body>
+<div class="detailed-bg" aria-hidden="true"></div>
+<div class="app">
+  <header class="topbar">
+    <div class="search-wrap">
+      <svg class="search-icon" viewBox="0 0 24 24" width="20" height="20" fill="none"
+           stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <circle cx="10.5" cy="10.5" r="6.5"></circle>
+        <path d="M15.5 15.5 21 21"></path>
+      </svg>
+      <input id="q" type="search" autocomplete="off" spellcheck="false"
+             data-i18n-placeholder="minimal.search.placeholder" placeholder="Искать везде"
+             aria-label="Поиск по файлам" data-i18n-aria="minimal.search.aria">
+      <button id="clear" class="clear" type="button" hidden aria-label="Очистить поиск"
+              data-i18n-aria="minimal.clear.aria">×</button>
+    </div>
+    <button id="theme-btn" class="theme-toggle" type="button" aria-label="Светлая тема"
+            data-i18n-aria="minimal.theme.light" aria-pressed="false" title="Светлая тема"
+            data-i18n-title="minimal.theme.light">
+      <span class="knob">
+        <svg class="icon-sun" viewBox="0 0 24 24" width="19" height="19" fill="none"
+             stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+          <circle class="sun-core" cx="12" cy="12" r="4"></circle>
+          <path class="sun-rays" d="M12 2v2M12 20v2M22 12h-2M4 12H2M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4M19.1 19.1l-1.4-1.4M6.3 6.3 4.9 4.9"></path>
+          <path class="moon-core" d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"></path>
+        </svg>
+      </span>
+    </button>
+    <div class="menu-anchor">
+      <button id="gear" class="icon-btn" type="button" aria-label="Меню"
+              data-i18n-aria="minimal.menu.aria"
+              aria-expanded="false" aria-controls="menu">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none"
+             stroke="currentColor" stroke-width="1.6" stroke-linecap="round"
+             stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3.2"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+      </button>
+      <div id="menu" class="menu" role="menu" aria-label="Меню" hidden
+           data-i18n-aria="minimal.menu.aria">
+        <button type="button" role="menuitem" data-action="refresh"
+                data-i18n="minimal.menu.refresh">Обновить</button>
+        <button type="button" role="menuitem" data-action="folder"
+                data-i18n="minimal.menu.folder">Папка индекса</button>
+        <button type="button" role="menuitem" data-action="settings-screen"
+                data-i18n="minimal.menu.settingsScreen">Настройки</button>
+        <button type="button" role="menuitem" data-action="launcher-screen"
+                data-i18n="minimal.menu.launcherScreen">Лаунчер</button>
+        <button type="button" role="menuitem" data-action="settings"
+                data-i18n="minimal.menu.quick">Быстрые настройки</button>
+        <button type="button" role="menuitem" data-action="classic"
+                data-i18n="minimal.menu.classic">Классический вид</button>
+      </div>
+    </div>
+    <div class="detailed-actions" id="detailed-actions" role="toolbar"
+         aria-label="Действия" data-i18n-aria="minimal.menu.aria">
+      <button type="button" class="icon-btn" data-action="theme"
+              aria-label="Светлая тема" data-i18n-aria="minimal.theme.light"
+              data-i18n-title="minimal.theme.light" title="Светлая тема">
+        <svg class="icon-sun" viewBox="0 0 24 24" width="17" height="17" fill="none"
+             stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2M12 20v2M22 12h-2M4 12H2M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4M19.1 19.1l-1.4-1.4M6.3 6.3 4.9 4.9"></path>
+        </svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" width="17" height="17" fill="none"
+             stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+             stroke-linejoin="round" aria-hidden="true">
+          <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"></path>
+        </svg>
+      </button>
+      <button type="button" class="icon-btn" data-action="refresh"
+              aria-label="Обновить" data-i18n-aria="minimal.menu.refresh"
+              data-i18n-title="minimal.menu.refresh" title="Обновить">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
+             stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M20 12a8 8 0 1 1-2.3-5.6"></path>
+          <path d="M20 3v4h-4"></path>
+        </svg>
+      </button>
+      <button type="button" class="icon-btn" data-action="launcher-screen"
+              aria-label="Лаунчер" data-i18n-aria="minimal.menu.launcherScreen"
+              data-i18n-title="minimal.menu.launcherScreen" title="Лаунчер">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
+             stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="14" rx="2"></rect>
+          <path d="M3 9h18"></path>
+        </svg>
+      </button>
+      <button type="button" class="icon-btn" data-action="settings-screen"
+              aria-label="Настройки" data-i18n-aria="minimal.menu.settingsScreen"
+              data-i18n-title="minimal.menu.settingsScreen" title="Настройки">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
+             stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3.2"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+      </button>
+      <button type="button" class="icon-btn" data-action="classic"
+              aria-label="Классический вид" data-i18n-aria="minimal.menu.classic"
+              data-i18n-title="minimal.menu.classic" title="Классический вид">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
+             stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="content" id="content">
+    <div class="section-head">
+      <span id="section-title" data-i18n="minimal.recent">Недавние</span>
+      <span class="count" id="count"></span>
+    </div>
+    <div class="filters" id="grid-filters" role="group"
+         aria-label="Быстрые фильтры" data-i18n-aria="minimal.filters.aria">
+      <button type="button" class="chip on" data-filter="" data-i18n="minimal.filter.all">Все</button>
+      <button type="button" class="chip" data-filter="docs" data-i18n="minimal.filter.docs">Документы</button>
+      <button type="button" class="chip" data-filter="image" data-i18n="minimal.filter.image">Картинки</button>
+      <button type="button" class="chip" data-filter="screenshot" data-i18n="minimal.filter.screenshot">Скриншоты</button>
+      <button type="button" class="chip sort" id="sort-order" data-i18n="minimal.sort.new">Сначала новые</button>
+    </div>
+    <div class="grid" id="grid" role="listbox" aria-label="Файлы"
+         data-i18n-aria="minimal.files.aria"></div>
+    <p class="empty" id="empty" hidden data-i18n="minimal.empty">Ничего не найдено</p>
+  </main>
+
+  <footer class="statusbar">
+    <div class="status-left">
+      <span class="dot" id="watch-dot" role="img" data-i18n-aria="minimal.watch.aria"
+            data-i18n-title="minimal.watch.on" title="Следит за файлами"
+            aria-label="Режим наблюдения"></span>
+      <span id="status" data-i18n="minimal.status.loading">Индекс загружается…</span>
+      <button type="button" class="text-btn" id="refresh" data-i18n="minimal.refresh">Обновить</button>
+    </div>
+    <div class="last-update" id="last-update" role="timer" aria-label="Когда обновлялись файлы"
+         data-i18n-aria="minimal.lastupdate.aria"></div>
+    <div class="hotkeys" aria-label="Горячие клавиши" data-i18n-aria="minimal.hotkeys.aria">
+      <span><kbd>Space</kbd> <span data-i18n="minimal.key.open">Открыть</span></span>
+      <span><kbd>P</kbd> <span data-i18n="minimal.key.preview">Предпросмотр</span></span>
+      <span><kbd>F</kbd> <span data-i18n="minimal.key.folder">В папке</span></span>
+      <span><kbd>I</kbd> <span data-i18n="minimal.key.details">Детали</span></span>
+    </div>
+  </footer>
+</div>
+
+<aside class="details" id="details" hidden aria-label="Детали файла" data-i18n-aria="minimal.details.aria">
+  <div class="details-head">
+    <span data-i18n="minimal.details.title">Детали</span>
+    <button type="button" class="icon-btn" id="details-close" aria-label="Закрыть детали"
+            data-i18n-aria="minimal.details.close">×</button>
+  </div>
+  <div class="details-body" id="details-body"></div>
+</aside>
+
+<aside class="settings-panel" id="settings-panel" hidden aria-label="Настройки"
+       data-i18n-aria="minimal.settings.aria">
+  <div class="details-head">
+    <span data-i18n="minimal.settings.title">Настройки</span>
+    <button type="button" class="icon-btn" id="settings-close" aria-label="Закрыть настройки"
+            data-i18n-aria="minimal.settings.close">×</button>
+  </div>
+  <div class="settings-body" id="settings-body">
+    <section class="set-section">
+      <h3 data-i18n="minimal.index">Индекс</h3>
+      <label class="set-row">
+        <span><span data-i18n="minimal.watch">Следить за файлами</span><small data-i18n="minimal.watch.note">Обновлять индекс при изменениях</small></span>
+        <input type="checkbox" id="set-watch">
+      </label>
+      <label class="set-row">
+        <span><span data-i18n="minimal.idle">Только в простое</span><small data-i18n="minimal.idle.note">Не мешать, когда вы печатаете</small></span>
+        <input type="checkbox" id="set-idle">
+      </label>
+    </section>
+    <section class="set-section">
+      <h3 data-i18n="minimal.startup">Запуск</h3>
+      <label class="set-row">
+        <span><span data-i18n="minimal.autostart">Автозапуск</span><small data-i18n="minimal.autostart.note">Запускать вместе с системой</small></span>
+        <input type="checkbox" id="set-autostart">
+      </label>
+    </section>
+    <section class="set-section">
+      <h3 data-i18n="minimal.privacy">Конфиденциальность</h3>
+      <label class="set-row">
+        <span><span data-i18n="minimal.privacyFilter">Фильтр приватных файлов</span><small data-i18n="minimal.privacyFilter.note">Ключи, пароли, кошельки</small></span>
+        <input type="checkbox" id="set-privacy">
+      </label>
+      <div class="set-cats" id="set-categories"></div>
+      <button type="button" class="set-action" id="set-purge"
+              data-i18n="minimal.purge">Удалить приватное из индекса</button>
+    </section>
+    <section class="set-section">
+      <h3 data-i18n="minimal.custom">Кастомизация</h3>
+      <label class="set-row">
+        <span><span data-i18n="minimal.minimalMenu">Минималистичное меню</span><small data-i18n="minimal.minimalMenu.note">Выключите, чтобы вернуться в классический вид</small></span>
+        <input type="checkbox" id="set-minimal-menu" checked>
+      </label>
+      <label class="set-row">
+        <span><span data-i18n="minimal.theme">Светлая тема</span><small data-i18n="minimal.theme.note">Тот же переключатель, что в шапке</small></span>
+        <input type="checkbox" id="set-theme">
+      </label>
+      <label class="set-row">
+        <span><span data-i18n="minimal.compact">Компактные карточки</span><small data-i18n="minimal.compact.note">Больше файлов на экране</small></span>
+        <input type="checkbox" id="set-compact">
+      </label>
+      <label class="set-row">
+        <span><span data-i18n="minimal.showExt">Показывать расширения</span><small data-i18n="minimal.showExt.note">Подпись на карточке</small></span>
+        <input type="checkbox" id="set-ext" checked>
+      </label>
+      <label class="set-row">
+        <span><span data-i18n="minimal.detailed">Детализированное меню</span><small data-i18n="minimal.detailed.note">Тип, размер и путь на карточке</small></span>
+        <input type="checkbox" id="set-detailed">
+      </label>
+    </section>
+  </div>
+</aside>
+
+<section class="screen" id="settings-screen" hidden aria-label="Настройки"
+         data-i18n-aria="minimal.screen.settings.aria">
+  <div class="set-shell">
+    <nav class="set-side" aria-label="Разделы настроек" data-i18n-aria="minimal.side.aria">
+      <h2 data-i18n="minimal.screen.settings.aria">Настройки</h2>
+      <button type="button" class="side-item active" data-set-page="general">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"></path><circle cx="16" cy="7" r="2"></circle><circle cx="8" cy="17" r="2"></circle></svg><span data-i18n="minimal.side.general">Общие</span>
+      </button>
+      <button type="button" class="side-item" data-set-page="appearance">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"></rect><rect x="13" y="4" width="7" height="7" rx="1.5"></rect><rect x="4" y="13" width="7" height="7" rx="1.5"></rect><rect x="13" y="13" width="7" height="7" rx="1.5"></rect></svg><span data-i18n="minimal.side.appearance">Вид</span>
+      </button>
+      <button type="button" class="side-item" data-set-page="index">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="8" ry="3"></ellipse><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"></path><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"></path></svg><span data-i18n="minimal.side.index">Индексация</span>
+      </button>
+      <button type="button" class="side-item" data-set-page="startup">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 3v8"></path><path d="M6.3 6.5a8 8 0 1 0 11.4 0"></path></svg><span data-i18n="minimal.side.startup">Запуск</span>
+      </button>
+      <button type="button" class="side-item" data-set-page="privacy">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.5-3 7.6-7 9-4-1.4-7-4.5-7-9V6z"></path></svg><span data-i18n="minimal.side.privacy">Конфиденциальность</span>
+      </button>
+      <button type="button" class="side-item" data-set-page="exclusions">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8z"></path></svg><span data-i18n="minimal.side.exclusions">Исключения</span>
+      </button>
+      <button type="button" class="side-item" data-set-page="state">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"></path></svg><span data-i18n="minimal.side.state">Состояние</span>
+      </button>
+      <button type="button" class="side-item" data-set-page="about">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v6M12 7h.01"></path></svg><span data-i18n="minimal.side.about">О программе</span>
+      </button>
+    </nav>
+    <div class="set-main">
+      <button type="button" class="screen-close" id="settings-screen-close" aria-label="Закрыть настройки"
+              data-i18n-aria="minimal.settings.close">×</button>
+      <p class="save-note" id="scr-note" hidden></p>
+      <div class="set-page" data-set-content="general">
+        <h1 data-i18n="minimal.side.general">Общие</h1>
+        <p class="lead" data-i18n="minimal.lead.general">Внешний вид, вызов и поведение при запуске.</p>
+        <div class="group-head">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"></rect><rect x="13" y="4" width="7" height="7" rx="1.5"></rect><rect x="4" y="13" width="7" height="7" rx="1.5"></rect><rect x="13" y="13" width="7" height="7" rx="1.5"></rect></svg><span data-i18n="minimal.group.appearance">Внешний вид</span>
+        </div>
+        <div class="theme-cards">
+          <button type="button" class="theme-card choice-card" data-theme-choice="light">
+            <span class="mock"><span class="mock-bar"></span><span class="mock-search"></span><span class="mock-grid"><i></i><i></i><i></i><i></i><i></i><i></i></span></span>
+            <span class="label" data-i18n="minimal.themeLight">Светлая</span>
+          </button>
+          <button type="button" class="theme-card choice-card selected" data-theme-choice="dark">
+            <span class="mock"><span class="mock-bar"></span><span class="mock-search"></span><span class="mock-grid"><i></i><i></i><i></i><i></i><i></i><i></i></span></span>
+            <span class="label" data-i18n="minimal.themeDark">Тёмная</span>
+          </button>
+        </div>
+        <div class="set-line">
+          <span data-i18n="minimal.lang">Язык</span>
+          <select id="screen-lang" aria-label="Язык" data-i18n-aria="minimal.lang">
+            <option value="auto" data-i18n="minimal.lang.auto">Авто (системный)</option>
+            <option value="ru" data-i18n="minimal.lang.ru">Русский</option>
+            <option value="en" data-i18n="minimal.lang.en">English</option>
+            <option value="zh" data-i18n="minimal.lang.zh">中文</option>
+          </select>
+        </div>
+        <div class="group-head">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M3 9h18"></path></svg><span data-i18n="minimal.group.window">Окно</span>
+        </div>
+        <div class="mode-cards">
+          <button type="button" class="mode-card choice-card" data-open-mode="window">
+            <span class="mini-window">
+              <span class="win-bar"><i></i><i></i><i></i><b>AutoFind</b></span>
+              <span class="win-body">
+                <span class="win-search"></span>
+                <span class="win-rows"><i></i><i></i><i></i></span>
+              </span>
+              <span class="win-task"><i></i><i></i><i></i></span>
+            </span>
+            <span class="mode-kind" data-i18n="minimal.mode.window.kind">Панель задач · отдельное окно</span>
+            <b data-i18n="minimal.mode.window">Окно</b>
+            <small data-i18n="minimal.mode.window.note">Своя иконка в панели задач. Закрытие завершает работу.</small>
+            <span class="radio" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="mode-card choice-card selected" data-open-mode="launcher">
+            <span class="mini-launcher">
+              <span class="palette">
+                <span class="pal-search"></span>
+                <span class="pal-rows"><i></i><i></i><i></i></span>
+              </span>
+              <span class="hotkey-mini">Alt Space</span>
+              <span class="tray"><i></i><i></i><i></i></span>
+            </span>
+            <span class="mode-kind" data-i18n="minimal.mode.launcher.kind">Оверлей поверх рабочего стола</span>
+            <b data-i18n="minimal.mode.launcher">Лаунчер</b>
+            <small data-i18n="minimal.mode.launcher.note">Вызывается сочетанием. Закрытие скрывает в трей.</small>
+            <span class="radio" aria-hidden="true"></span>
+          </button>
+        </div>
+      </div>
+      <div class="set-page" data-set-content="appearance" hidden>
+        <h1 data-i18n="minimal.side.appearance">Вид</h1>
+        <p class="lead" data-i18n="minimal.lead.appearance">Карточки результатов и то, какое меню открывается по умолчанию.</p>
+        <label class="set-row">
+          <span><span data-i18n="minimal.minimalMenu">Минималистичное меню</span><small data-i18n="minimal.minimalMenu.note">Выключите, чтобы вернуться в классический вид</small></span>
+          <input type="checkbox" id="scr-minimal-menu" checked>
+        </label>
+        <label class="set-row">
+          <span><span data-i18n="minimal.compact">Компактные карточки</span><small data-i18n="minimal.compact.note">Больше файлов на экране</small></span>
+          <input type="checkbox" id="scr-compact">
+        </label>
+        <label class="set-row">
+          <span><span data-i18n="minimal.showExt">Показывать расширения</span><small data-i18n="minimal.showExt.note">Подпись на карточке</small></span>
+          <input type="checkbox" id="scr-ext" checked>
+        </label>
+        <label class="set-row">
+          <span><span data-i18n="minimal.detailed">Детализированное меню</span><small data-i18n="minimal.detailed.note">Тип, размер и путь на карточке</small></span>
+          <input type="checkbox" id="scr-detailed">
+        </label>
+      </div>
+      <div class="set-page" data-set-content="index" hidden>
+        <h1 data-i18n="minimal.side.index">Индексация</h1>
+        <p class="lead" data-i18n="minimal.lead.index">Слежение за изменениями и папки, которые попадают в индекс.</p>
+        <label class="set-row">
+          <span><span data-i18n="minimal.watch">Следить за файлами</span><small data-i18n="minimal.watch.note">Обновлять индекс при изменениях</small></span>
+          <input type="checkbox" id="scr-watch">
+        </label>
+        <label class="set-row">
+          <span><span data-i18n="minimal.idle">Только в простое</span><small data-i18n="minimal.idle.note">Не мешать, когда вы печатаете</small></span>
+          <input type="checkbox" id="scr-idle">
+        </label>
+        <div class="group-head">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="8" ry="3"></ellipse><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"></path><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"></path></svg><span data-i18n="minimal.group.roots">Папки индекса</span>
+        </div>
+        <div class="root-list" id="scr-roots"></div>
+        <p class="settings-note" data-i18n="minimal.roots.note">Изменения папок применяются кнопками «Сохранить» внизу.</p>
+      </div>
+      <div class="set-page" data-set-content="startup" hidden>
+        <h1 data-i18n="minimal.side.startup">Запуск</h1>
+        <p class="lead" data-i18n="minimal.lead.startup">Автозапуск вместе с системой и сочетание вызова.</p>
+        <label class="set-row">
+          <span><span data-i18n="minimal.autostart">Автозапуск</span><small data-i18n="minimal.autostart.note">Запускать вместе с системой</small></span>
+          <input type="checkbox" id="scr-autostart">
+        </label>
+        <div class="set-line">
+          <span data-i18n="minimal.openHotkey">Сочетание открытия</span>
+          <span class="keys" id="scr-hotkey"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Space</kbd></span>
+        </div>
+      </div>
+      <div class="set-page" data-set-content="privacy" hidden>
+        <h1 data-i18n="minimal.side.privacy">Конфиденциальность</h1>
+        <p class="lead" data-i18n="minimal.lead.privacy">Что не показывается в результатах и удаляется из индекса.</p>
+        <label class="set-row">
+          <span><span data-i18n="minimal.privacyFilter">Фильтр приватных файлов</span><small data-i18n="minimal.privacyFilter.note">Ключи, пароли, кошельки</small></span>
+          <input type="checkbox" id="scr-privacy">
+        </label>
+        <div class="set-cats" id="scr-cats"></div>
+        <button type="button" class="set-action" id="scr-purge"
+                data-i18n="minimal.purge">Удалить приватное из индекса</button>
+      </div>
+      <div class="set-page" data-set-content="exclusions" hidden>
+        <h1 data-i18n="minimal.side.exclusions">Исключения</h1>
+        <p class="lead" data-i18n="minimal.lead.exclusions">Слова и пути, которые поиск не показывает.</p>
+        <textarea class="scr-textarea" id="scr-exclusions" rows="7" spellcheck="false"
+                  placeholder="одно слово или фраза на строку"
+                  data-i18n-placeholder="minimal.exclusions.placeholder"></textarea>
+        <p class="settings-note" data-i18n="minimal.exclusions.note">Применяется кнопкой «Сохранить» внизу.</p>
+      </div>
+      <div class="set-page" data-set-content="state" hidden>
+        <h1 data-i18n="minimal.side.state">Состояние</h1>
+        <p class="lead" data-i18n="minimal.lead.state">Что сейчас лежит в индексе.</p>
+        <div class="stats-grid" id="scr-stats"></div>
+        <button type="button" class="set-action" id="scr-selftest"
+                data-i18n="minimal.selftest">Проверить целостность индекса</button>
+        <pre class="scr-report" id="scr-selftest-out" hidden></pre>
+      </div>
+      <div class="set-page" data-set-content="about" hidden>
+        <h1 data-i18n="minimal.side.about">О программе</h1>
+        <p class="lead" data-i18n="minimal.lead.about">AutoFind — локальный поиск по файлам и скриншотам.</p>
+        <div class="set-line"><span data-i18n="minimal.version">Версия</span><b id="scr-version">—</b></div>
+        <div class="set-line"><span data-i18n="minimal.telemetry">Телеметрия</span><span data-i18n="minimal.telemetry.note">нет — всё остаётся на этом компьютере</span></div>
+        <button type="button" class="set-action" id="scr-replay"
+                data-i18n="minimal.replay">Показать приветствие ещё раз</button>
+      </div>
+    </div>
+  </div>
+  <div class="set-bottom">
+    <span class="live"><i></i> <span data-i18n="minimal.live">Актуально</span></span>
+    <button type="button" id="settings-save-reindex" data-i18n="minimal.saveReindex">Сохранить и переиндексировать</button>
+    <button type="button" id="settings-save" data-i18n="minimal.save">Сохранить</button>
+  </div>
+</section>
+
+<section class="screen" id="setup-screen" hidden aria-label="Первый запуск"
+         data-i18n-aria="setup.title">
+  <div class="ln-shell">
+    <div class="ln-head">
+      <span class="ln-brand"><img class="brand-icon" src="/icon.png" alt="" width="22" height="22">AutoFind</span>
+      <div class="segmented setup-lang" id="setup-lang" role="radiogroup"
+           data-i18n-aria="onboard.language">
+        <button type="button" data-lang="en" role="radio" aria-checked="false">English</button>
+        <button type="button" data-lang="ru" role="radio" aria-checked="false">Русский</button>
+        <button type="button" data-lang="zh" role="radio" aria-checked="false">中文</button>
+      </div>
+      <button type="button" id="setup-skip" class="text-btn"
+              data-i18n="setup.skip">Пропустить</button>
+    </div>
+    <div class="set-page ln-page setup-page">
+      <h1 data-i18n="setup.title">Первый запуск</h1>
+      <p class="lead" data-i18n="setup.lead">Перенеси поиск, выбери папки и реши, как открывается AutoFind.</p>
+      <div class="group-head">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M8 11l4 4 4-4"></path><path d="M4 17v3h16v-3"></path></svg>
+        <span data-i18n="setup.import">Импорт из Kensaku</span>
+      </div>
+      <p class="ob-note" data-i18n="setup.importNote">Перенести закреплённые файлы, сохранённые запросы и алиасы из Kensaku.</p>
+      <div class="setup-row">
+        <button type="button" class="set-action" id="setup-scan"
+                data-i18n="setup.scan">Найти Kensaku</button>
+        <button type="button" class="set-action" id="setup-import"
+                data-i18n="setup.importButton">Импортировать</button>
+      </div>
+      <p class="setup-state" id="setup-state" role="status" aria-live="polite"></p>
+      <div class="group-head">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+        <span data-i18n="setup.folders">Папки для индексации</span>
+      </div>
+      <p class="ob-note" data-i18n="setup.foldersNote">Поиск будет работать только по этим папкам.</p>
+      <div class="root-list" id="setup-roots"></div>
+      <div class="setup-row setup-add-row">
+        <input type="text" id="setup-path" autocomplete="off" spellcheck="false"
+               placeholder="Путь к папке" data-i18n-placeholder="setup.pathPlaceholder"
+               aria-label="Путь к папке" data-i18n-aria="setup.pathPlaceholder">
+        <button type="button" class="set-action" id="setup-add"
+                data-i18n="setup.add">Добавить папку</button>
+      </div>
+      <div class="group-head">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v8"></path><path d="M6.3 6.5a8 8 0 1 0 11.4 0"></path></svg>
+        <span data-i18n="setup.launch">Запуск</span>
+      </div>
+      <p class="ob-note" data-i18n="setup.launchNote">Начать индексацию сразу или продолжить к выбору окна.</p>
+      <label class="set-row">
+        <span>
+          <span data-i18n="minimal.autostart">Автозапуск</span>
+          <small data-i18n="minimal.autostart.note">Запускать вместе с системой</small>
+        </span>
+        <input type="checkbox" id="setup-autostart">
+      </label>
+    </div>
+  </div>
+  <div class="set-bottom">
+    <span class="live"><i></i> <span data-i18n="minimal.firstRun">Первый запуск</span></span>
+    <button type="button" id="setup-next" data-i18n="setup.next">Далее</button>
+    <button type="button" id="setup-start" class="primary" data-i18n="setup.start">Начать индексацию</button>
+  </div>
+</section>
+
+<section class="screen" id="launcher-screen" hidden aria-label="Лаунчер"
+         data-i18n-aria="minimal.screen.launcher.aria">
+  <div class="ln-shell">
+    <div class="ln-head">
+      <span class="ln-brand">AutoFind</span>
+      <button type="button" id="launcher-theme" class="theme-toggle" aria-label="Переключить тему"
+              data-i18n-aria="minimal.launcher.theme">
+        <span class="knob">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+            <circle class="sun-core" cx="12" cy="12" r="4"></circle>
+            <path class="sun-rays" d="M12 2v2M12 20v2M22 12h-2M4 12H2M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4M19.1 19.1l-1.4-1.4M6.3 6.3 4.9 4.9"></path>
+            <path class="moon-core" d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"></path>
+          </svg>
+        </span>
+      </button>
+    </div>
+    <div class="set-page ln-page">
+      <h1 data-i18n="minimal.launcher.title">Как должен открываться AutoFind?</h1>
+      <p class="lead" data-i18n="minimal.launcher.lead">Это можно изменить в любой момент — настройки и этот экран меняют одни и те же параметры.</p>
+      <div class="group-head">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 3v8"></path><path d="M6.3 6.5a8 8 0 1 0 11.4 0"></path></svg><span data-i18n="minimal.group.windowMode">Режим окна</span>
+      </div>
+      <div class="mode-cards">
+        <button type="button" class="mode-card choice-card" data-open-mode="window">
+          <span class="mini-window">
+            <span class="win-bar"><i></i><i></i><i></i><b>AutoFind</b></span>
+            <span class="win-body">
+              <span class="win-search"></span>
+              <span class="win-rows"><i></i><i></i><i></i></span>
+            </span>
+            <span class="win-task"><i></i><i></i><i></i></span>
+          </span>
+          <span class="mode-kind" data-i18n="minimal.mode.window.kind">Панель задач · отдельное окно</span>
+          <b data-i18n="minimal.mode.window">Окно</b>
+          <small data-i18n="minimal.mode.window.note">Своя иконка в панели задач. Закрытие завершает работу.</small>
+          <span class="radio" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="mode-card choice-card selected" data-open-mode="launcher">
+          <span class="mini-launcher">
+            <span class="palette">
+              <span class="pal-search"></span>
+              <span class="pal-rows"><i></i><i></i><i></i></span>
+            </span>
+            <span class="hotkey-mini">Alt Space</span>
+            <span class="tray"><i></i><i></i><i></i></span>
+          </span>
+          <span class="mode-kind" data-i18n="minimal.mode.launcher.kind">Оверлей поверх рабочего стола</span>
+          <b data-i18n="minimal.mode.launcher">Лаунчер</b>
+          <small data-i18n="minimal.mode.launcher.note">Вызывается сочетанием. Закрытие скрывает в трей.</small>
+          <span class="radio" aria-hidden="true"></span>
+        </button>
+      </div>
+      <div class="group-head">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="2"></rect><path d="M7 11h.01M11 11h.01M15 11h.01M17 11h.01M8 14h8"></path></svg><span data-i18n="minimal.group.hotkey">Сочетание открытия</span>
+      </div>
+      <div class="hotkey-row">
+        <span data-i18n="minimal.hotkey.hint">Лаунчер вызывается сочетанием клавиш</span>
+        <span class="keys"><kbd>Alt</kbd><kbd>Space</kbd></span>
+        <button type="button" id="hotkey-change" data-i18n="minimal.change">Изменить</button>
+      </div>
+      <div class="group-head">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"></rect><rect x="13" y="4" width="7" height="7" rx="1.5"></rect><rect x="4" y="13" width="7" height="7" rx="1.5"></rect><rect x="13" y="13" width="7" height="7" rx="1.5"></rect></svg><span data-i18n="minimal.group.menuStyle">Вид меню</span>
+      </div>
+      <div class="menu-style-cards" role="group" aria-label="Вид меню" data-i18n-aria="minimal.group.menuStyle">
+        <button type="button" class="menu-style-card choice-card on" data-menu-style="minimal">
+          <span class="preview minimal-preview">
+            <span class="p-filters" aria-hidden="true"><i>All</i><i>Docs</i><i>Images</i><i>Screens</i></span>
+            <span class="m-tile">
+              <span class="p-thumb"><b>.js</b></span>
+              <span class="p-file"><span class="p-name">app.js</span><span class="p-time">2 ч. назад</span></span>
+            </span>
+            <span class="m-tile">
+              <span class="p-thumb"><b>.py</b></span>
+              <span class="p-file"><span class="p-name">api.py</span><span class="p-time">3 ч. назад</span></span>
+            </span>
+            <span class="m-tile">
+              <span class="p-thumb"><b>.json</b></span>
+              <span class="p-file"><span class="p-name">config.json</span><span class="p-time">вчера</span></span>
+            </span>
+          </span>
+          <span class="mode-kind" data-i18n="minimal.menuStyle.minimal.kind">Без лишнего · плитка</span>
+          <b data-i18n="minimal.menuStyle.minimal">Минималист меню</b>
+          <small data-i18n="minimal.menuStyle.minimal.note">Крупное расширение, имя и время. Никаких подробностей.</small>
+          <span class="radio" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="menu-style-card choice-card" data-menu-style="detailed">
+          <span class="preview detailed-preview">
+            <span class="p-wall" aria-hidden="true"></span>
+            <span class="p-toolbar" aria-hidden="true"><i class="p-logo"></i><i></i><i></i><i></i><i></i></span>
+            <span class="p-filters" data-glass="true" aria-hidden="true"><i>All</i><i>Docs</i><i>Code</i><i>PDF</i></span>
+            <span class="d-card">
+              <span class="p-thumb"><b>.js</b></span>
+              <span class="p-file">
+                <span class="p-name">app.js</span>
+                <span class="p-time">2 ч. назад</span>
+                <span class="p-meta">code · 12 КБ<br>C:\Docs\app.js</span>
+              </span>
+            </span>
+            <span class="d-card">
+              <span class="p-thumb"><b>.py</b></span>
+              <span class="p-file">
+                <span class="p-name">api.py</span>
+                <span class="p-time">3 ч. назад</span>
+                <span class="p-meta">code · 4 КБ<br>C:\Docs\api.py</span>
+              </span>
+            </span>
+          </span>
+          <span class="mode-kind" data-i18n="minimal.menuStyle.detailed.kind">Всё сразу · строка</span>
+          <b data-i18n="minimal.menuStyle.detailed">Детализированное</b>
+          <small data-i18n="minimal.menuStyle.detailed.note">Имя, путь, тип, размер и время на каждой карточке.</small>
+          <span class="radio" aria-hidden="true"></span>
+        </button>
+      </div>
+    </div>
+  </div>
+  <div class="set-bottom">
+    <span class="live"><i></i> <span data-i18n="minimal.firstRun">Первый запуск</span></span>
+    <button type="button" id="launcher-back">
+      <svg class="arrow-icon" viewBox="0 0 24 24" width="15" height="15" fill="none"
+           stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+           stroke-linejoin="round" aria-hidden="true">
+        <path d="M19 12H5M11 6l-6 6 6 6"></path>
+      </svg>
+      <span data-i18n="minimal.back">Назад</span>
+    </button>
+    <button type="button" id="launcher-start" class="primary">
+      <span data-i18n="minimal.startIndex">Начать индексацию</span>
+      <svg class="arrow-icon" viewBox="0 0 24 24" width="15" height="15" fill="none"
+           stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+           stroke-linejoin="round" aria-hidden="true">
+        <path d="M5 12h14M13 6l6 6-6 6"></path>
+      </svg>
+    </button>
+  </div>
+</section>
+
+<section class="progress" id="idx-progress" hidden aria-label="Ход индексации"
+         data-i18n-aria="minimal.progress.aria">
+  <div class="progress-left">
+    <div class="pct" id="idx-percent">0%</div>
+    <div class="eta" id="idx-eta">~ 1 с</div>
+  </div>
+  <div class="progress-right">
+    <div class="progress-track"><span id="idx-bar"></span></div>
+    <div class="progress-count" id="idx-count">0 / 0 файлов</div>
+    <div class="progress-status" id="idx-status"></div>
+  </div>
+</section>
+
+<div class="hover-preview" id="hover-preview" hidden></div>
+
+<script src="/i18n.js"></script>
+<script src="/minimal.js"></script>
+<script src="/minimal-screens.js"></script>
+</body>
+</html>
